@@ -100,3 +100,23 @@ def test_ingest_stops_at_the_deadline():
     alp = _alp_pages([_page(1, 5), _page(10, 4), _page(20, 3)])
     news.ingest_alpaca(alp, deadline=time.time() - 1)    # already past: one page, then stop
     assert type(alp).calls == 1 and db.kv_get("alpaca_news_cursor")
+
+
+def test_analyse_tick_screens_news_when_no_idea_is_waiting(monkeypatch):
+    from anchorline import db, jobs, judge
+    from anchorline.settings import reload
+    reload()
+    db.use_engine("sqlite:///:memory:")
+    seen = []
+    monkeypatch.setattr(judge, "triage_pending", lambda deadline: seen.append("triage") or 3)
+    monkeypatch.setattr(judge, "analyse_candidates", lambda alp, deadline, workers=1: seen.append("analyse") or {})
+    monkeypatch.setattr("anchorline.alpaca.Alpaca", lambda: object())
+    res = jobs.analyse_tick()
+    assert seen == ["triage", "analyse"] and res["triage"] == 3
+    # with a screened idea waiting, it goes straight to analysis
+    db.try_insert(db.news_items, {"id": "n1", "source": "x", "source_name": "x", "headline": "h", "url": "u",
+                                  "symbols": "[]", "published_at": "2026-12-16T00:00:00Z", "status": "candidate",
+                                  "content_hash": "c", "attempts": 0})
+    seen.clear()
+    jobs.analyse_tick()
+    assert seen == ["analyse"]

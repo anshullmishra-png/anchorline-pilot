@@ -10,7 +10,7 @@ import time
 import traceback
 from datetime import time as dtime
 
-from sqlalchemy import insert, update
+from sqlalchemy import insert, select, update
 
 from . import db
 from .settings import settings
@@ -129,6 +129,10 @@ def analyse_tick(workers: int = 4) -> dict:
     started = iso(now_utc())
     res: dict = {}
     try:
+        # Screening (triage) used to run only at the end of the think tick, which news reading often filled,
+        # so nothing got screened. Here: when no screened idea is waiting, screen first, then analyse.
+        if not db.one(select(db.news_items.c.id).where(db.news_items.c.status == "candidate").limit(1)):
+            res["triage"] = judge.triage_pending(deadline)
         res["analyse"] = judge.analyse_candidates(Alpaca(), deadline, workers=workers)
     except llm.BudgetExceeded as e:
         res["budget"] = str(e)
