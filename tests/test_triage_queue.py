@@ -53,3 +53,50 @@ def test_parallel_analysis_wave_newest_first(monkeypatch, tmp_path):
     assert time.time() - t0 < 0.5                                       # ran in parallel, not 0.6 s in series
     left = {r["id"] for r in db.rows(db.news_items.select()) if r["status"] == "candidate"}
     assert left == {"n0", "n1"}
+
+
+# ---- news ingestion keeps its progress page by page and respects the tick's time budget
+def _alp_pages(pages, fail_on=None):
+    class A:
+        calls = 0
+        def news(self, start, page_token=None, limit=50):
+            A.calls += 1
+            if fail_on and A.calls == fail_on:
+                raise TimeoutError("killed mid-run")
+            i = A.calls - 1
+            return {"news": pages[i], "next_page_token": "t" if i + 1 < len(pages) else None}
+    return A()
+
+
+def _page(n0, hour):
+    from anchorline.timeutil import now_utc, iso
+    from datetime import timedelta
+    t = now_utc() - timedelta(hours=hour)
+    return [{"id": n0 + k, "headline": f"Acme signs contract {n0 + k}", "url": f"https://x/{n0 + k}",
+             "symbols": ["ACME"], "created_at": iso(t + timedelta(minutes=k)), "content": "c", "summary": "s"}
+            for k in range(3)]
+
+
+def test_cursor_saved_after_each_page_even_if_a_later_page_fails():
+    import pytest
+    from anchorline import db, news
+    from anchorline.settings import reload
+    reload()
+    db.use_engine("sqlite:///:memory:")
+    alp = _alp_pages([_page(1, 5), _page(10, 4), _page(20, 3)], fail_on=3)
+    with pytest.raises(TimeoutError):
+        news.ingest_alpaca(alp)
+    cur = db.kv_get("alpaca_news_cursor")
+    assert cur is not None and len(db.rows(db.news_items.select())) == 6   # pages 1-2 kept
+    assert cur >= _page(10, 4)[-1]["created_at"][:16]
+
+
+def test_ingest_stops_at_the_deadline():
+    import time
+    from anchorline import db, news
+    from anchorline.settings import reload
+    reload()
+    db.use_engine("sqlite:///:memory:")
+    alp = _alp_pages([_page(1, 5), _page(10, 4), _page(20, 3)])
+    news.ingest_alpaca(alp, deadline=time.time() - 1)    # already past: one page, then stop
+    assert type(alp).calls == 1 and db.kv_get("alpaca_news_cursor")
