@@ -77,7 +77,7 @@ docs/build_plan.md      decision analysis, rubric and plan
    - `GET {PUBLIC_URL}/api/cron/think`, every **3 minutes**, same header, timeout 60 s
 
    Vercel's free Hobby plan only allows daily crons, hence the external trigger. (On Vercel Pro you could use native crons.)
-8. **Scheduler (backup):** copy `docs/cron-backup.workflow.yml` to `.github/workflows/cron-backup.yml` (pushing it needs `gh auth refresh -s workflow`), then add the repo secrets `APP_URL` and `CRON_SECRET`. It calls both endpoints every 10 minutes. Duplicate calls are harmless.
+8. **Scheduler (backup) and watchdog:** these are already in `.github/workflows/` (`cron.yml`, `watchdog.yml`). In GitHub, open Settings, then Secrets and variables, then Actions. Add a **variable** `APP_URL` (your deployment URL, no trailing slash) and a **secret** `CRON_SECRET`. Do not also copy `docs/cron-backup.workflow.yml`: it is the same workflow and would create a duplicate. Duplicate calls are harmless.
 
 ## Shakedown (Thu 10 and Fri 11 Dec, 20:00–02:30 IST)
 
@@ -98,8 +98,9 @@ Use the **shakedown** paper keys and set `PILOT_START=2026-12-10`, `PILOT_END=20
 
 ## Operating it (for someone who is not the builder)
 
-- **Pause new trades:** email "Stop opening new positions" from the authorised address. To resume, email "You can start trading again". Exits always keep running.
-- **Sell everything:** email "Close all open positions now".
+- **Who may do what:** only the investment head (Karthik) can change the pilot. **Sign every instruction with your name** ("— Karthik"). For an unsigned or forwarded instruction, the system applies at once only the parts that make the pilot safer (more cash, lower caps, pausing, selling everything, blocking a stock), holds anything that loosens the rules, and asks who sent it: reply "Yes, apply it - Karthik" to apply the rest. Mr Anand and the family contacts get answers (a family sees only its own share) but nothing they ask is applied; their requests appear under "Requests for you" in the next daily report.
+- **Pause new trades:** email "Stop opening new positions. — Karthik". To resume, email "You can start trading again. — Karthik". Exits always keep running.
+- **Sell everything:** email "Close all open positions now. — Karthik". This also pauses buying until you send the resume email.
 - **Logs:** the dashboard's System health section, the `events` and `job_runs` tables, and Vercel's function logs.
 - **AI cost:** the `llm_calls` table records every call's model, tokens, cost and prompt version. `DAILY_LLM_BUDGET_USD` caps spend. Once it's reached, analysis stops for the day while exits and reports continue.
 - **Run without Vercel:** `python scripts/run_local.py` runs the same loop on any machine.

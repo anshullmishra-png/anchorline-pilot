@@ -50,11 +50,9 @@ def body_text(msg: email.message.Message) -> str:
     return "\n".join(l for l in cut.splitlines() if not l.startswith(">")).strip()
 
 
-def authenticate(from_addr: str, auth_results: list[str], authorized: list[str]) -> tuple[bool, str]:
-    """Pure function. auth_results: Authentication-Results header values, topmost first."""
+def domain_verified(from_addr: str, auth_results: list[str]) -> list[str]:
+    """Which of dmarc/dkim/spf passed for the From address's own domain (empty list = possible spoof)."""
     addr = (from_addr or "").lower().strip()
-    if addr not in authorized:
-        return False, f"sender {addr or '?'} is not authorised"
     domain = addr.split("@")[-1]
     # Trust only the header written by our own receiving server (Gmail: mx.google.com), the topmost one.
     trusted = [h for h in auth_results if h.strip().lower().startswith(("mx.google.com", "mx.microsoft.com"))]
@@ -64,9 +62,32 @@ def authenticate(from_addr: str, auth_results: list[str], authorized: list[str])
         re.search(rf"dkim=pass[^;]*header\.(?:i=@|d=){re.escape(domain)}", h),
         re.search(rf"spf=pass[^;]*smtp\.mailfrom=[^;\s]*@?{re.escape(domain)}", h),
     ]
-    if any(checks):
-        return True, "authenticated (" + ", ".join(n for n, c in zip(("dmarc", "dkim", "spf"), checks) if c) + ")"
+    return [n for n, c in zip(("dmarc", "dkim", "spf"), checks) if c]
+
+
+def authenticate(from_addr: str, auth_results: list[str], authorized: list[str]) -> tuple[bool, str]:
+    """Pure function. auth_results: Authentication-Results header values, topmost first."""
+    addr = (from_addr or "").lower().strip()
+    if addr not in authorized:
+        return False, f"sender {addr or '?'} is not authorised"
+    passed = domain_verified(addr, auth_results)
+    if passed:
+        return True, "authenticated (" + ", ".join(passed) + ")"
     return False, "From matches but the domain's DKIM/SPF/DMARC did not pass (possible spoof)"
+
+
+NO_REPLY_LOCAL = ("noreply", "no-reply", "donotreply", "do-not-reply", "mailer-daemon", "postmaster", "bounce")
+
+
+def should_reply_unauthorised(e: dict, authorized: list[str]) -> bool:
+    """Reply 'not authorised' only to a REAL sender: their own domain verified, not automated, not a no-reply box.
+    Never reply to a spoof of an authorised address: the reply would land in the real Karthik's inbox."""
+    addr = (e.get("from_addr") or "").lower()
+    if not addr or addr in authorized or e.get("automated"):
+        return False
+    if addr.split("@")[0] in NO_REPLY_LOCAL or any(addr.startswith(x) for x in NO_REPLY_LOCAL):
+        return False
+    return bool(domain_verified(addr, e.get("auth_results") or []))
 
 
 def fetch_new(last_uid: int) -> tuple[list[dict], int]:
@@ -100,6 +121,9 @@ def fetch_new(last_uid: int) -> tuple[list[dict], int]:
                 "auth_results": [_decode(h) for h in msg.get_all("Authentication-Results", [])],
                 "body": body_text(msg)[:6000],
                 "references": msg.get("References", ""),
+                "automated": bool(msg.get("Auto-Submitted", "no").lower() != "no" or msg.get("List-Id")
+                                  or msg.get("Precedence", "").lower() in ("bulk", "list", "junk")
+                                  or msg.get("X-Autoreply") or msg.get("X-Autorespond")),
             })
             max_uid = max(max_uid, uid)
     return out, max_uid

@@ -21,7 +21,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       CRON_SECRET: ${{ secrets.CRON_SECRET }}
-      APP_URL: https://anchorline-pilot-beta.vercel.app
+      APP_URL: ${{ vars.APP_URL }}
     steps:
       - name: keep the scheduler running
         run: |

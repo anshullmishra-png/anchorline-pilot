@@ -28,7 +28,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.pool import NullPool, StaticPool
 
 from .settings import settings
-from .timeutil import iso, now_utc
+from .timeutil import iso, now_utc, parse_iso
 
 md = MetaData()
 
@@ -285,6 +285,18 @@ def kv_set(key: str, value: Any) -> None:
 def claim(name: str) -> bool:
     """Once-only lock (e.g. 'report:2026-12-14'). True if this caller got it."""
     return try_insert(locks, {"name": name, "created_at": iso(now_utc())})
+
+
+def release_if_stale(name: str, older_than_s: float) -> bool:
+    """Free a lock left behind by a crashed run. True if it was stale and has been removed."""
+    r = one(select(locks).where(locks.c.name == name))
+    if r is None:
+        return False
+    age = (now_utc() - (parse_iso(r["created_at"]) or now_utc())).total_seconds()
+    if age < older_than_s:
+        return False
+    release(name)
+    return True
 
 
 def release(name: str) -> None:

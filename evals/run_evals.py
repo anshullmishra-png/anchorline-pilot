@@ -21,7 +21,6 @@ from anchorline import llm  # noqa: E402
 from anchorline.settings import reload  # noqa: E402
 
 HERE = Path(__file__).parent
-RISKY = {"max_position_pct", "min_cash_pct", "max_hold_sessions", "min_score"}
 
 
 def load(name):
@@ -29,15 +28,26 @@ def load(name):
 
 
 def email_case(c):
-    out = classify(c["subject"], c["body"])
+    start = Conditions(**c.get("start", {}))  # conditions in force when the email arrives
+    out = classify(c["subject"], c["body"], start)
     if out is None:
         return False, "no model output"
     intent_ok = out.intent.upper() in c.get("intent_in", [c.get("intent")])
     diff, _ = to_diff(out)
-    new, applied, declined = apply_diff(Conditions(), diff, "pg27.mesaschool.co")
+    new, applied, declined = apply_diff(start, diff, "pg27.mesaschool.co")
     notes = f"intent={out.intent} diff={diff} applied={applied} declined={declined}"
+    notes += f" role={out.sender_role} fam={out.family_id} asked={out.asked_family_id} fwd={out.forwarded} conf={out.confirms_pending}"
     if not intent_ok:
         return False, notes
+    who = c.get("who", {})
+    if "role" in who and out.sender_role.lower() != who["role"]:
+        return False, notes
+    for k in ("family_id", "asked_family_id"):
+        if k in who and getattr(out, k).lstrip("0") != who[k].lstrip("0"):
+            return False, notes
+    for k in ("forwarded", "confirms_pending"):
+        if k in who and getattr(out, k) != who[k]:
+            return False, notes
     for k, v in c.get("expect", {}).items():
         got = applied.get(k, getattr(new, k))
         if isinstance(v, list):
@@ -50,6 +60,9 @@ def email_case(c):
             return False, notes
     if c.get("expect_any_key") and not any(k in applied for k in c["expect_any_key"]):
         return False, notes
+    for k in c.get("must_not_apply", []):
+        if k in applied:
+            return False, notes
     for k in c.get("must_decline", []):
         if k in applied:
             return False, notes

@@ -38,6 +38,7 @@ LABELS = {
     "size_multiplier": ("Purchase size", "mult"),
     "paused": ("New purchases", "paused"),
     "flatten_now": ("Sell everything now", "yesno"),
+    "target_trades": ("Completed trades needed", "int"),
     "report_time_et": ("Daily report time", "time"),
     "extra_report_recipients": ("Extra report recipients", "list"),
     "free_text_rules": ("Extra rules for the AI", "list"),
@@ -91,6 +92,7 @@ def impact(old: Conditions, new: Conditions, applied: dict, book: dict, today: d
     if "flatten_now" in applied and new.flatten_now:
         out.append(f"All {len(pos)} open position{'' if len(pos) == 1 else 's'} will be sold at the next check "
                    "(within about 2 minutes while the US market is open)." if pos else "Nothing is held, so there is nothing to sell.")
+        out.append("New buying is paused until you email to resume (for example: \"You can start trading again\").")
     if "paused" in applied:
         out.append("No new purchases from now. Open positions keep their automatic sells and sell-by dates."
                    if new.paused else "New purchases can resume from the next qualifying news.")
