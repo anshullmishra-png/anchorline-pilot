@@ -110,17 +110,26 @@ def flow_case(c):
                                       "body": c["start_pending"]["body"], "at": iso(now_utc())})
     sent = []
     real_auth, real_send = mailer.authenticate, mailer.send
-    mailer.authenticate = lambda *a: (True, "authenticated (eval)")
-    mailer.send = lambda to, subj, text, **k: sent.append(text) or "<eval>"
+    real_check = "auth_results" in c  # these cases run the REAL sender check on realistic Gmail headers
+    if not real_check:
+        mailer.authenticate = lambda *a: (True, "authenticated (eval)")
+    mailer.send = lambda to, subj, text, **k: sent.append(f"{subj}\n{text}") or "<eval>"
     try:
-        res = inbox.handle({"id": f"<{c['id']}>", "from_addr": "squad_1@pg27.mesaschool.co", "auth_results": [],
-                            "subject": c.get("subject", c["id"]), "body": c["body"], "received_at": iso(now_utc()),
-                            "references": ""})
+        res = inbox.handle({"id": f"<{c['id']}>", "from_addr": c.get("from", "squad_1@pg27.mesaschool.co"),
+                            "auth_results": c.get("auth_results", []), "subject": c.get("subject", c["id"]),
+                            "body": c["body"], "received_at": iso(now_utc()), "references": ""})
     finally:
         mailer.authenticate, mailer.send = real_auth, real_send
     _, cond = cmod.current()
     route = res["action"].get("route")
-    notes = f"route={route} role={res['action'].get('sender_role')} reply={(sent[0] if sent else '')[:160]!r}"
+    notes = (f"intent={res['intent']} auth={res['auth_detail']!r} route={route} "
+             f"role={res['action'].get('sender_role')} sent={(sent[0] if sent else '')[:160]!r}")
+    if "authenticated" in c and res["authenticated"] != c["authenticated"]:
+        return False, notes
+    if c.get("alert") is not None and bool(res["action"].get("alert_sent")) != c["alert"]:
+        return False, notes + " (alert expectation)"
+    if c.get("no_reply") and res["reply"]:
+        return False, notes + " (replied to an unverified email)"
     if c.get("route") and route != c["route"]:
         return False, notes
     for k, v in c.get("expect", {}).items():

@@ -182,6 +182,36 @@ def fetch_new(last_uid: int) -> tuple[list[dict], int]:
     return out, max_uid
 
 
+def school_search(domain: str, senders: list[str], since: str, after_uid: int) -> str:
+    """IMAP search for mail from the school domain that is NOT from an authorised sender. Nothing else in the
+    mailbox (a personal inbox) is ever matched."""
+    terms = [f"UID {after_uid + 1}:*"] if after_uid > 0 else []
+    terms += [f"SINCE {since}", f'FROM "@{domain}"'] + [f'NOT FROM "{a.strip()}"' for a in senders if a.strip()]
+    return " ".join(terms)
+
+
+def fetch_skipped_school(last_uid: int) -> tuple[list[dict], int]:
+    """Senders and subjects (never bodies) of school-domain mail that the pilot does not read, e.g. a grader writing
+    from their own school address. Headers are peeked, so nothing is marked as read."""
+    s = settings()
+    out, max_uid = [], last_uid
+    if not s.authorized_domain:
+        return out, max_uid
+    with imaplib.IMAP4_SSL(s.imap_host, 993, ssl_context=ssl.create_default_context()) as m:
+        imap_login(m)
+        m.select("INBOX", readonly=True)
+        q = school_search(s.authorized_domain, s.authorized_senders, s.mail_since.strftime("%d-%b-%Y"), last_uid)
+        typ, data = m.uid("search", None, q)
+        for uid in [int(x) for x in (data[0] or b"").split() if int(x) > last_uid][:25]:
+            typ, msg_data = m.uid("fetch", str(uid), "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])")
+            if msg_data and isinstance(msg_data[0], tuple):
+                h = email.message_from_bytes(msg_data[0][1])
+                out.append({"uid": uid, "from_addr": parseaddr(h.get("From", ""))[1].lower(),
+                            "subject": _decode(h.get("Subject"))[:200]})
+            max_uid = max(max_uid, uid)
+    return out, max_uid
+
+
 def send(to: list[str], subject: str, text: str, html: str | None = None,
          in_reply_to: str | None = None, references: str | None = None) -> str:
     s = settings()
