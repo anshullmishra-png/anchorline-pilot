@@ -142,6 +142,24 @@ def from_filter(senders: list[str]) -> str:
     return term
 
 
+def _peek_from(m, uid: int) -> str:
+    """The sender address only (headers peeked, nothing marked read, no body fetched)."""
+    typ, d = m.uid("fetch", str(uid), "(BODY.PEEK[HEADER.FIELDS (FROM)])")
+    if not d or not isinstance(d[0], tuple):
+        return ""
+    return parseaddr(email.message_from_bytes(d[0][1]).get("From", ""))[1].lower().strip()
+
+
+def is_authorised_sender(addr: str, senders: list[str]) -> bool:
+    """Exact address match. Gmail's IMAP FROM search matches loosely (by words), so it is only a pre-filter."""
+    return (addr or "").lower().strip() in {a.lower().strip() for a in senders if a.strip()}
+
+
+def is_school_sender(addr: str, domain: str, senders: list[str]) -> bool:
+    a = (addr or "").lower().strip()
+    return bool(domain) and a.endswith("@" + domain.lower()) and not is_authorised_sender(a, senders)
+
+
 def fetch_new(last_uid: int) -> tuple[list[dict], int]:
     s = settings()
     out, max_uid = [], last_uid
@@ -156,6 +174,9 @@ def fetch_new(last_uid: int) -> tuple[list[dict], int]:
             typ, data = m.uid("search", None, f"SINCE {since} {only}")
         uids = [int(x) for x in (data[0] or b"").split() if int(x) > last_uid]
         for uid in uids[:25]:
+            max_uid = max(max_uid, uid)
+            if not is_authorised_sender(_peek_from(m, uid), s.authorized_senders):
+                continue  # matched Gmail's loose search but is not an authorised sender: never read it
             typ, msg_data = m.uid("fetch", str(uid), "(RFC822)")
             if not msg_data or not isinstance(msg_data[0], tuple):
                 continue
@@ -206,8 +227,9 @@ def fetch_skipped_school(last_uid: int) -> tuple[list[dict], int]:
             typ, msg_data = m.uid("fetch", str(uid), "(BODY.PEEK[HEADER.FIELDS (FROM SUBJECT DATE)])")
             if msg_data and isinstance(msg_data[0], tuple):
                 h = email.message_from_bytes(msg_data[0][1])
-                out.append({"uid": uid, "from_addr": parseaddr(h.get("From", ""))[1].lower(),
-                            "subject": _decode(h.get("Subject"))[:200]})
+                addr = parseaddr(h.get("From", ""))[1].lower()
+                if is_school_sender(addr, s.authorized_domain, s.authorized_senders):
+                    out.append({"uid": uid, "from_addr": addr, "subject": _decode(h.get("Subject"))[:200]})
             max_uid = max(max_uid, uid)
     return out, max_uid
 

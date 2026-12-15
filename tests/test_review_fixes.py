@@ -250,3 +250,54 @@ def test_alert_failure_does_not_break_inbox(monkeypatch):
     res = inbox.handle(_mail(9))
     assert res["action"]["alert_sent"] is False
     assert any(e["kind"] == "alert_failed" for e in db.rows(db.events.select()))
+
+
+# ---- Gmail's FROM search is loose: the code must check the exact sender before reading anything
+class _FakeBox:
+    """IMAP stub: the search 'matches' every message, like Gmail's word-based FROM search can."""
+    def __init__(self, mails):
+        self.mails, self.full = mails, []
+    def __call__(self, *a, **k): return self
+    def __enter__(self): return self
+    def __exit__(self, *a): pass
+    def login(self, *a): pass
+    def select(self, *a, **k): pass
+    def uid(self, cmd, *args):
+        if cmd == "search":
+            return "OK", [" ".join(str(u) for u in self.mails).encode()]
+        uid, what = int(args[0]), args[1]
+        frm, subj = self.mails[uid]
+        if "RFC822" in what and "HEADER" not in what:
+            self.full.append(uid)
+        raw = f"From: {frm}\r\nSubject: {subj}\r\nDate: Tue, 15 Dec 2026 10:00:00 +0000\r\n\r\nbody".encode()
+        return "OK", [(b"x", raw)]
+
+
+def _box_env(monkeypatch, mails):
+    from anchorline import mailer
+    from anchorline.settings import reload
+    monkeypatch.setenv("MAIL_ADDRESS", "me@gmail.com")
+    monkeypatch.setenv("MAIL_APP_PASSWORD", "x")
+    monkeypatch.setenv("AUTHORIZED_SENDERS", "squad_1@pg27.mesaschool.co")
+    reload()
+    box = _FakeBox(mails)
+    monkeypatch.setattr(mailer.imaplib, "IMAP4_SSL", box)
+    return mailer, box
+
+
+def test_only_exact_authorised_senders_are_read(monkeypatch):
+    mailer, box = _box_env(monkeypatch, {1: ("Bank <alerts@mybank.com>", "OTP"),
+                                         2: ("Squad <squad_1@pg27.mesaschool.co>", "Cash"),
+                                         3: ("friend@gmail.com", "hi")})
+    out, max_uid = mailer.fetch_new(0)
+    assert [e["from_addr"] for e in out] == ["squad_1@pg27.mesaschool.co"]
+    assert box.full == [2]            # the other two were never downloaded
+    assert max_uid == 3               # but the cursor moves past them
+
+
+def test_school_log_only_keeps_real_school_addresses(monkeypatch):
+    mailer, box = _box_env(monkeypatch, {1: ("Anchorline <me@gmail.com>", "test email"),
+                                         2: ("grader@pg27.mesaschool.co", "Cash rule"),
+                                         3: ("squad_1@pg27.mesaschool.co", "already read")})
+    out, _ = mailer.fetch_skipped_school(0)
+    assert [e["from_addr"] for e in out] == ["grader@pg27.mesaschool.co"]
