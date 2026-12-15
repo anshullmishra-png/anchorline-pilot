@@ -135,7 +135,7 @@
     <div class="sh"><h2 id="run-h">Running the system</h2><a href="{{ link('/karthik/system') }}">System details</a></div>
     <p class="sp">It runs on its own through the US night, with nobody pressing a button.</p>
     <div class="lims">
-      <div class="gauge"><div class="gv" style="margin-top:0">{{ '$%.2f'|format(ai_total) }}</div><div class="gl">AI spend so far</div><div class="gs">All AI calls. Hosting and data are free.</div></div>
+      <div class="gauge"><div class="gv" style="margin-top:0">{{ '$%.2f'|format(ai_total) }}</div><div class="gl">AI spend so far</div><div class="gs">All AI calls. Hosting counted at ${{ '%.2f'|format(g.unit_costs.hosting_per_day_usd) }} a day.{% if g.unit_costs.per_completed_usd is not none %} About ${{ '%.2f'|format(g.unit_costs.per_completed_usd) }} per completed trade.{% endif %}</div></div>
       <div class="gauge"><div class="gv {{ 'up' if (jobs_ok_pct or 0) >= 95 }}" style="margin-top:0">{{ '—' if jobs_ok_pct is none else '%.1f%%'|format(jobs_ok_pct) }}</div><div class="gl">Scheduled runs that succeeded</div><div class="gs">{{ jobs_n }} recent runs</div></div>
       <div class="gauge"><div class="gv {{ 'up' if not down else 'down' }}" style="margin-top:0">{{ services|length - down }} / {{ services|length }}</div><div class="gl">Services up</div><div class="gs">{{ 'Everything is running.' if not down else 'Something needs a look.' }}</div></div>
       <div class="gauge"><div class="gv" style="margin-top:0">{{ g.emails|length }}</div><div class="gl">Instructions by email</div><div class="gs">Rules change only by an approved email.</div></div>

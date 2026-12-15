@@ -51,7 +51,7 @@
 <tr><th>Day (US Eastern)</th><th>AI calls</th><th>AI cost</th><th>Hosting/data</th><th>Total</th></tr>
 {% for c in g.cost_by_day|reverse %}<tr><td>{{ c.day }}</td><td>{{ c.calls }}</td><td>{{ '$%.4f'|format(c.llm_usd) }}</td><td>{{ '$%.2f'|format(c.hosting_usd) }}</td><td><b>{{ '$%.4f'|format(c.total_usd) }}</b></td></tr>
 {% else %}<tr><td colspan="5" class="note">No costs recorded yet.</td></tr>{% endfor %}
-</table></div><p class="note">Every AI call is logged with model, tokens and prompt version. Alpaca paper account and SEC EDGAR are free.</p></div>
+</table></div>{% set u = g.unit_costs %}<p class="note"><b>Per completed trade:</b> {{ '—' if u.per_completed_usd is none else '$%.4f'|format(u.per_completed_usd) }} ({{ u.completed }} completed) · <b>per idea analysed:</b> {{ '—' if u.per_analysed_usd is none else '$%.4f'|format(u.per_analysed_usd) }} ({{ u.analysed }}) · <b>AI cost of an average trade:</b> {{ '—' if u.ai_per_trade_usd is none else '$%.4f'|format(u.ai_per_trade_usd) }}</p><p class="note">Every AI call is logged with model, tokens and prompt version. Hosting is counted at ${{ '%.2f'|format(u.hosting_per_day_usd) }} a day (HOSTING_COST_PER_DAY_USD).</p></div>
 
 <div class="card"><h2>Source trust (learning from closed trades)</h2><div class="scroll"><table>
 <tr><th>Source</th><th>Trust now</th><th>Started at</th><th>Wins / losses (incl. prior)</th></tr>

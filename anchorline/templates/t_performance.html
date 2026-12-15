@@ -60,6 +60,7 @@
     {% if g.cost_by_day %}<table class="t"><thead><tr><th>Day (ET)</th><th class="n">AI calls</th><th class="n">AI cost</th><th class="n">Hosting/data</th><th class="n">Total</th></tr></thead><tbody>
     {% for c in g.cost_by_day|reverse %}<tr><td class="mono">{{ c.day }}</td><td class="n">{{ c.calls }}</td><td class="n">{{ '$%.4f'|format(c.llm_usd) }}</td><td class="n">{{ '$%.2f'|format(c.hosting_usd) }}</td><td class="n"><b>{{ '$%.4f'|format(c.total_usd) }}</b></td></tr>{% endfor %}</tbody></table>
     {% else %}<div class="empty"><b>No costs yet</b></div>{% endif %}
+    <div class="fresh" style="padding:10px 14px">{% set u = g.unit_costs %}<span>Per completed trade <b>{{ '—' if u.per_completed_usd is none else '$%.4f'|format(u.per_completed_usd) }}</b> ({{ u.completed }})</span><span>Per idea analysed <b>{{ '—' if u.per_analysed_usd is none else '$%.4f'|format(u.per_analysed_usd) }}</b> ({{ u.analysed }})</span><span>AI cost of an average trade <b>{{ '—' if u.ai_per_trade_usd is none else '$%.4f'|format(u.ai_per_trade_usd) }}</b></span><span>Total to date <b>{{ '$%.4f'|format(u.total_usd) }}</b></span></div>
   </div></div>
 </div>
 {% endblock %}

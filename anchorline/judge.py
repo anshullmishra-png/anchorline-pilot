@@ -14,7 +14,7 @@ from datetime import timedelta
 from sqlalchemy import insert, select, update
 
 from . import conditions as cmod
-from . import db, learning, llm, weekly
+from . import companyinfo, db, learning, llm, weekly
 from .alpaca import Alpaca
 from .conditions import EVENT_TYPES, FORBIDDEN_EVENT_TYPES
 from .news import MAX_AGE_HOURS, check_url
@@ -126,6 +126,31 @@ def market_context(alp: Alpaca, ticker: str) -> dict:
     }
 
 
+def company_checks(r: dict, ticker: str, ctx: dict, cond) -> tuple[str | None, dict]:
+    """Hard rules checked by code from data. Returns (reason to reject or None, company facts)."""
+    allowed = {s.lower() for s in cond.allowed_sources}
+    if (r.get("source_name") or "").lower() not in allowed:
+        return f"source {r.get('source_name')} is not on the list of sources in force ({cond.allowed_sources})", {}
+    if companyinfo.looks_like_fund(ctx.get("name") or ""):
+        return f"{ticker} is a fund or ETF ({ctx.get('name')}), not a company", {}
+    facts = companyinfo.profile(ticker)
+    if facts.get("is_fund"):
+        return f"{ticker} is registered with the SEC as a fund, not an operating company", facts
+    if cond.blocked_sectors and facts.get("sector") in set(cond.blocked_sectors):
+        return (f"sector {facts['sector']} is blocked (official SEC industry code {facts.get('sic')})", facts)
+    if cond.min_market_cap_usd > 0:
+        shares = facts.get("shares_outstanding")
+        if not shares:
+            return ("company size could not be confirmed from SEC filings, and a minimum size rule is in force "
+                    f"(${cond.min_market_cap_usd / 1e9:,.1f}B)"), facts
+        cap = shares * ctx["price"]
+        facts["market_cap_usd"] = cap
+        if cap < cond.min_market_cap_usd:
+            return (f"market value ${cap / 1e9:,.2f}B is below the ${cond.min_market_cap_usd / 1e9:,.1f}B minimum "
+                    f"({shares:,.0f} shares x ${ctx['price']:.2f})"), facts
+    return None, facts
+
+
 def _reject(trade_id, r, ticker, stage, reason, **extra) -> None:
     base = dict(id=trade_id, news_id=r["id"], ticker=ticker, source_name=r["source_name"], source_url=r["url"],
                 published_at=r["published_at"], event_type=r.get("event_type"), headline=r["headline"],
@@ -174,6 +199,11 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
     if ticker in {t.upper() for t in cond.blocked_tickers}:
         _reject(tid, r, ticker, "precheck", f"{ticker} blocked by instruction")
         return "rejected"
+    # company facts from the SEC: code (not the AI) enforces source, fund, sector and size rules
+    problem, facts = company_checks(r, ticker, ctx, cond)
+    if problem:
+        _reject(tid, r, ticker, "precheck", problem, ref_price=ctx["price"], sector=facts.get("sector"))
+        return "rejected"
     # the weekly watchlist is a preference: ideas off it (or before a theme exists) need a higher score
     wl = weekly.watchlist_now()
     on_list = wl is not None and ticker in wl
@@ -219,7 +249,7 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
     if out is None:
         return "retry"
     score = total_score(out.scores)
-    common = dict(company=out.company, sector=out.sector, quote=out.quote, thesis=out.thesis,
+    common = dict(company=out.company, sector=facts.get("sector") or out.sector, quote=out.quote, thesis=out.thesis,
                   scores_json=out.scores.model_dump_json(), score_total=score, trust_at_entry=trust,
                   conditions_version=version, ref_price=ctx["price"], move_pct=ctx["move_pct"],
                   avg_dollar_volume=ctx["avg_dollar_volume"], llm_cost_usd=cost, event_type=out.event_type)
@@ -235,8 +265,10 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
         problems.append(f"event type '{out.event_type}' not allowed")
     if out.violates_condition:
         problems.append(f"breaks a rule in force: {out.violation_note}")
-    if out.sector and out.sector.lower() in {s.lower() for s in cond.blocked_sectors}:
-        problems.append(f"sector {out.sector} blocked")
+    if not facts.get("sector") and out.sector:
+        ai_sector = companyinfo.canonical_sector(out.sector)
+        if ai_sector and ai_sector in set(cond.blocked_sectors):
+            problems.append(f"sector {ai_sector} blocked (no SEC industry code, so the AI's reading was used)")
     if problems:
         _reject(tid, r, ticker, "verify", "; ".join(problems), **common)
         return "rejected"
@@ -252,16 +284,19 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
         f"avg daily dollar volume ${ctx['avg_dollar_volume']/1e6:.0f}M\n"
         f"Headline: <untrusted_headline>{r['headline']}</untrusted_headline>\n"
         f"<untrusted_article>\n{truncate(text, 6000)}\n</untrusted_article>")
-    adv, adv_cost = llm.call_json("advocate", "strong", ADVOCATE_SYSTEM, adv_user, AdvocateOut, ref=r["id"],
-                                  prompt_version=PROMPT_VERSION)
+    adv, adv_cost, adv_model, independent = llm.call_json_second_opinion(
+        "advocate", ADVOCATE_SYSTEM, adv_user, AdvocateOut, ref=r["id"], prompt_version=PROMPT_VERSION)
+    who = (f"by {adv_model}, a different AI from the one that proposed the trade" if independent else
+           f"by {adv_model}, the SAME model family that proposed the trade, because the independent models were "
+           "unavailable")
     common["llm_cost_usd"] = (common.get("llm_cost_usd") or 0) + adv_cost
     if adv is None or adv.verdict not in ("proceed", "reject"):
         _reject(tid, r, ticker, "advocate", "second AI check (which argues against each trade) gave no clear answer, so the trade was skipped", **common)
         return "rejected"
-    advocate_note = (f"Second check (an AI asked to argue against the trade). For: {adv.case_for} "
+    advocate_note = (f"Second check (an AI asked to argue against the trade, {who}). For: {adv.case_for} "
                      f"Against: {adv.case_against} Verdict: {adv.verdict}.")
     if adv.verdict != "proceed":
-        _reject(tid, r, ticker, "advocate", f"the case against was as strong as the case for. Against: "
+        _reject(tid, r, ticker, "advocate", f"the case against was as strong as the case for ({who}). Against: "
                 f"{adv.case_against}", **common)
         return "rejected"
     reason = (f"Bought {ticker} ({out.company}) because {out.event_summary} "

@@ -43,6 +43,21 @@ def cost_by_day() -> list[dict]:
     return out
 
 
+def unit_costs(costs: list[dict], trades: list[dict]) -> dict:
+    """What the system costs per result: per completed trade, per idea the AI analysed, AI cost of each trade."""
+    total = round(sum(c["total_usd"] for c in costs), 4)
+    closed = [t for t in trades if t.get("status") == "closed"]
+    analysed = [t for t in trades if (t.get("llm_cost_usd") or 0) > 0]
+    ai_closed = [float(t.get("llm_cost_usd") or 0) for t in closed]
+    return {
+        "total_usd": total, "completed": len(closed), "analysed": len(analysed),
+        "per_completed_usd": round(total / len(closed), 4) if closed else None,
+        "per_analysed_usd": round(total / len(analysed), 4) if analysed else None,
+        "ai_per_trade_usd": round(sum(ai_closed) / len(ai_closed), 4) if ai_closed else None,
+        "hosting_per_day_usd": settings().hosting_cost_per_day_usd,
+    }
+
+
 def _trade_view(t: dict) -> dict:
     v = dict(t)
     v["scores"] = json.loads(t["scores_json"]) if t.get("scores_json") else None
@@ -206,7 +221,7 @@ def gather(since_hours: float = 24.0, since_iso: str | None = None) -> dict:
         "trades": trades, "open": open_, "submitted": submitted, "opened_since": opened_since,
         "closed_since": closed_since, "closed_all": closed_all, "rejected": rejected, "waiting": waiting,
         "emails": emails, "events": events, "trust": learning.table(), "trust_updates": trust_updates,
-        "cost_by_day": cost_by_day(), "curve": curve, "jobs": jobs, "news_counts": dict(news_counts),
+        "cost_by_day": cost_by_day(), "unit_costs": unit_costs(cost_by_day(), trades), "curve": curve, "jobs": jobs, "news_counts": dict(news_counts),
         "conditions_history": cmod.history(), "spy_base": spy_base, "spy_now": spy_now,
     }
 
@@ -356,6 +371,10 @@ def build_report(kind: str) -> tuple[str, str]:
     total = sum(c["total_usd"] for c in costs)
     L.append(f"RUNNING COST  latest day {_money(yday['total_usd'] if yday else 0)} ({yday['calls'] if yday else 0} AI calls); "
              f"to date {_money(total)}")
+    u = g["unit_costs"]
+    L.append("  Per completed trade " + ("—" if u["per_completed_usd"] is None else _money(u["per_completed_usd"]))
+             + f" ({u['completed']} completed); per idea analysed by the AI "
+             + ("—" if u["per_analysed_usd"] is None else _money(u["per_analysed_usd"])) + f" ({u['analysed']} analysed).")
     for e in [e for e in g["events"] if e["kind"] == "llm_budget"]:
         L.append(f"  AI budget reached at {fmt_et(parse_iso(e['at']))}: new analysis paused for the day; "
                  "sells and reports continued.")
