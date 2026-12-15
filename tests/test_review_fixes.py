@@ -177,3 +177,57 @@ def test_safer_split():
                                  "report_time_et": "07:00", "target_trades": 30, "max_hold_sessions": 5}, DOM)
     assert set(safe) == {"max_position_pct", "paused", "blocked_tickers"}
     assert set(rest) == {"min_score", "report_time_et", "target_trades", "max_hold_sessions"}
+
+
+# ---- mailbox: only authorised senders are ever read; OAuth login
+def test_imap_search_only_matches_authorised_senders():
+    from anchorline.mailer import from_filter
+    assert from_filter(["squad_1@pg27.mesaschool.co"]) == 'FROM "squad_1@pg27.mesaschool.co"'
+    assert from_filter(["a@x.co", "b@x.co", "c@x.co"]) == 'OR FROM "a@x.co" OR FROM "b@x.co" FROM "c@x.co"'
+    assert from_filter([]) == 'FROM "nobody.invalid"'  # no senders configured: read nothing
+
+
+def test_fetch_searches_with_the_sender_filter(monkeypatch):
+    from anchorline import mailer
+    from anchorline.settings import reload
+    monkeypatch.setenv("MAIL_ADDRESS", "me@gmail.com")
+    monkeypatch.setenv("MAIL_APP_PASSWORD", "x")
+    monkeypatch.setenv("AUTHORIZED_SENDERS", "squad_1@pg27.mesaschool.co")
+    reload()
+    seen = []
+
+    class FakeIMAP:
+        def __init__(self, *a, **k): pass
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def login(self, *a): pass
+        def select(self, *a, **k): pass
+        def uid(self, cmd, *args):
+            seen.append(args[-1])
+            return "OK", [b""]
+
+    monkeypatch.setattr(mailer.imaplib, "IMAP4_SSL", FakeIMAP)
+    mailer.fetch_new(0)
+    mailer.fetch_new(41)
+    assert all('FROM "squad_1@pg27.mesaschool.co"' in q for q in seen)
+    assert seen[1].startswith("UID 42:*")
+
+
+def test_oauth_login_used_when_refresh_token_set(monkeypatch):
+    from anchorline import mailer
+    from anchorline.settings import reload
+    monkeypatch.setenv("MAIL_ADDRESS", "me@gmail.com")
+    monkeypatch.setenv("MAIL_APP_PASSWORD", "")
+    monkeypatch.setenv("GMAIL_OAUTH_REFRESH_TOKEN", "r")
+    reload()
+    mailer._token.clear()
+    monkeypatch.setattr(mailer, "_oauth_access_token", lambda: "tok")
+    got = {}
+
+    class M:
+        def authenticate(self, mech, cb):
+            got["mech"], got["blob"] = mech, cb(None)
+
+    mailer.imap_login(M())
+    assert got["mech"] == "XOAUTH2" and got["blob"] == b"user=me@gmail.com\x01auth=Bearer tok\x01\x01"
+    assert mailer.mail_configured()

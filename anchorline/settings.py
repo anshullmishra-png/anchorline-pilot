@@ -70,6 +70,9 @@ class Settings:
     # Email
     mail_address: str
     mail_password: str
+    gmail_client_id: str
+    gmail_client_secret: str
+    gmail_refresh_token: str
     imap_host: str
     smtp_host: str
     smtp_port: int
@@ -125,6 +128,9 @@ def settings() -> Settings:
         or _get("DATABASE_URL_UNPOOLED") or "sqlite:///anchorline_local.db",
         mail_address=_get("MAIL_ADDRESS"),
         mail_password=_get("MAIL_APP_PASSWORD"),
+        gmail_client_id=_get("GMAIL_OAUTH_CLIENT_ID"),
+        gmail_client_secret=_get("GMAIL_OAUTH_CLIENT_SECRET"),
+        gmail_refresh_token=_get("GMAIL_OAUTH_REFRESH_TOKEN"),
         imap_host=_get("IMAP_HOST", "imap.gmail.com"),
         smtp_host=_get("SMTP_HOST", "smtp.gmail.com"),
         smtp_port=int(_get("SMTP_PORT", "465")),

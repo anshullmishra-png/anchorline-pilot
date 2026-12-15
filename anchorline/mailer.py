@@ -90,17 +90,84 @@ def should_reply_unauthorised(e: dict, authorized: list[str]) -> bool:
     return bool(domain_verified(addr, e.get("auth_results") or []))
 
 
+# ---------- login: Gmail OAuth (XOAUTH2) if configured, else app password ----------
+
+_token: dict = {}
+
+
+def mail_configured() -> bool:
+    s = settings()
+    return bool(s.mail_address and (s.mail_password or s.gmail_refresh_token))
+
+
+def _oauth_access_token() -> str:
+    """Exchange the stored refresh token for a short-lived access token (cached until a minute before expiry)."""
+    import httpx
+
+    if _token.get("value") and _token.get("exp", 0) > time.time() + 60:
+        return _token["value"]
+    s = settings()
+    r = httpx.post("https://oauth2.googleapis.com/token", timeout=20, data={
+        "client_id": s.gmail_client_id, "client_secret": s.gmail_client_secret,
+        "refresh_token": s.gmail_refresh_token, "grant_type": "refresh_token"})
+    if r.status_code != 200:
+        raise RuntimeError(f"Gmail OAuth refresh failed ({r.status_code}): {r.text[:200]} "
+                           "(in Testing mode Google expires refresh tokens after 7 days: run scripts/gmail_oauth.py again)")
+    j = r.json()
+    _token.update(value=j["access_token"], exp=time.time() + int(j.get("expires_in", 3600)))
+    return _token["value"]
+
+
+def _xoauth2(addr: str) -> str:
+    return f"user={addr}\x01auth=Bearer {_oauth_access_token()}\x01\x01"
+
+
+def imap_login(m) -> None:
+    s = settings()
+    if s.gmail_refresh_token:
+        auth = _xoauth2(s.mail_address)
+        m.authenticate("XOAUTH2", lambda _: auth.encode())
+    else:
+        m.login(s.mail_address, s.mail_password)
+
+
+def smtp_login(srv) -> None:
+    import base64
+
+    s = settings()
+    if s.gmail_refresh_token:
+        srv.ehlo()
+        code, resp = srv.docmd("AUTH", "XOAUTH2 " + base64.b64encode(_xoauth2(s.mail_address).encode()).decode())
+        if code != 235:
+            raise smtplib.SMTPAuthenticationError(code, resp)
+    else:
+        srv.login(s.mail_address, s.mail_password)
+
+
+def from_filter(senders: list[str]) -> str:
+    """IMAP search terms that match ONLY mail from the authorised senders, so nothing else in the mailbox
+    is ever fetched, stored, shown on the dashboard or replied to."""
+    addrs = [a.strip() for a in senders if a.strip()]
+    if not addrs:
+        return 'FROM "nobody.invalid"'
+    term = f'FROM "{addrs[-1]}"'
+    for a in reversed(addrs[:-1]):
+        term = f'OR FROM "{a}" {term}'
+    return term
+
+
 def fetch_new(last_uid: int) -> tuple[list[dict], int]:
     s = settings()
     out, max_uid = [], last_uid
     with imaplib.IMAP4_SSL(s.imap_host, 993, ssl_context=ssl.create_default_context()) as m:
-        m.login(s.mail_address, s.mail_password)
+        imap_login(m)
         m.select("INBOX", readonly=True)
+        only = from_filter(s.authorized_senders)
+        since = s.mail_since.strftime("%d-%b-%Y")
         if last_uid > 0:
-            typ, data = m.uid("search", None, f"UID {last_uid + 1}:*")
+            typ, data = m.uid("search", None, f"UID {last_uid + 1}:* SINCE {since} {only}")
         else:
-            since = s.mail_since.strftime("%d-%b-%Y")
-            typ, data = m.uid("search", None, f"SINCE {since}")
+            typ, data = m.uid("search", None, f"SINCE {since} {only}")
         uids = [int(x) for x in (data[0] or b"").split() if int(x) > last_uid]
         for uid in uids[:25]:
             typ, msg_data = m.uid("fetch", str(uid), "(RFC822)")
@@ -147,7 +214,7 @@ def send(to: list[str], subject: str, text: str, html: str | None = None,
     for i in range(4):  # 1, 2, 4, 8 s backoff
         try:
             with smtplib.SMTP_SSL(s.smtp_host, s.smtp_port, context=ssl.create_default_context(), timeout=20) as srv:
-                srv.login(s.mail_address, s.mail_password)
+                smtp_login(srv)
                 srv.send_message(msg)
             return msg["Message-ID"]
         except Exception as e:

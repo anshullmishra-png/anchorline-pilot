@@ -77,10 +77,10 @@ def run_checks(send_test: bool = False) -> dict:
     def smtp():
         import smtplib
         import ssl
+        from . import mailer
         with smtplib.SMTP_SSL(s.smtp_host, s.smtp_port, context=ssl.create_default_context(), timeout=20) as srv:
-            srv.login(s.mail_address, s.mail_password)
+            mailer.smtp_login(srv)
         if send_test:
-            from . import mailer
             mailer.send([s.mail_address], "Anchorline pilot: test email", "If you can read this, sending works.")
             return "login ok; test email sent to the system's own address"
         return "login ok"

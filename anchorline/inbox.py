@@ -271,7 +271,7 @@ def handle(e: dict) -> dict:
                "family's number (for example \"Family 07\"), so I can show you your own share." + SIGN)
     elif route == "decline_other_family":
         _reply(e, e["subject"], "I can only share your own family's figures, not another family's. "
-               f"Your family's view is on the dashboard." + SIGN)
+               "Your family's view is on the dashboard." + SIGN)
         _for_karthik(e, f"Family {out.family_id} asked about Family {out.asked_family_id}; declined")
     elif route in ("answer_family", "answer_owner", "answer_full"):
         r = {"answer_family": "family", "answer_owner": "anand", "answer_full": "karthik"}[route]
@@ -299,7 +299,7 @@ def handle(e: dict) -> dict:
 def process_inbox() -> dict:
     stats = {"new": 0, "untrusted": 0, "changes": 0, "errors": 0}
     s = settings()
-    if not s.mail_address or not s.mail_password:
+    if not mailer.mail_configured():
         return stats
     last_uid = int(db.kv_get("imap_last_uid", 0) or 0)
     msgs, max_uid = mailer.fetch_new(last_uid)
