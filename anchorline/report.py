@@ -333,7 +333,8 @@ def build_report(kind: str) -> tuple[str, str]:
             L.append(f"  • {e['from_addr']}: \"{e['subject']}\" → {e['intent']}"
                      + (f"; applied {act.get('applied')}" if act.get("applied") else "")
                      + (f"; declined {list(act.get('declined', {}))}" if act.get("declined") else "")
-                     + ("; ignored (sender not verified)" if e["intent"] == "UNTRUSTED" else "")
+                     + (("; BLOCKED (sender not verified)" + ("; you were alerted at the time" if act.get("alert_sent")
+                                                               else "")) if e["intent"] == "UNTRUSTED" else "")
                      + (f"; from {act.get('sender_role')}" if act.get("sender_role") not in (None, "karthik") else "")
                      + ("; HELD, waiting for your confirmation" if act.get("held") else ""))
     asks = [e for e in g["events"] if e["kind"] == "for_karthik"]

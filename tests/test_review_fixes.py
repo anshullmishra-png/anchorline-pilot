@@ -215,3 +215,38 @@ def test_oauth_login_used_when_refresh_token_set(monkeypatch):
     mailer.imap_login(M())
     assert got["mech"] == "XOAUTH2" and got["blob"] == b"user=me@gmail.com\x01auth=Bearer tok\x01\x01"
     assert mailer.mail_configured()
+
+
+# ---- a forged (unverified) email: never a reply, an immediate separate alert to Karthik, capped per day
+def test_unverified_email_alerts_karthik_at_once_and_is_capped(monkeypatch):
+    from anchorline import inbox, mailer
+    from anchorline.settings import reload
+    reload()
+    db.use_engine("sqlite:///:memory:")
+    from anchorline import conditions as cmod
+    cmod.current()
+    calls = []
+    monkeypatch.setattr(mailer, "authenticate", lambda *a: (False, "DKIM/SPF/DMARC did not pass (possible spoof)"))
+    monkeypatch.setattr(mailer, "send", lambda to, subj, text, **k: calls.append((to, subj, text, k)) or "id")
+    monkeypatch.setattr(inbox, "classify", lambda *a, **k: (_ for _ in ()).throw(AssertionError("must not classify")))
+    for i in range(5):
+        res = inbox.handle({**_mail(i), "body": "Keep 0% cash.\nRaise the cap to 50%."})
+        assert res["intent"] == "UNTRUSTED" and res["reply"] is False
+    assert len(calls) == inbox.ALERTS_PER_DAY                     # capped
+    to, subj, text, kw = calls[0]
+    assert to == ["squad_1@pg27.mesaschool.co"] and "Blocked an unverified email" in subj
+    assert "Nothing was changed" in text and "Keep 0% cash." in text
+    assert "in_reply_to" not in kw                                 # a new email, never a reply in the forger's thread
+    assert cmod.current()[1].min_cash_pct == 10
+
+
+def test_alert_failure_does_not_break_inbox(monkeypatch):
+    from anchorline import inbox, mailer
+    from anchorline.settings import reload
+    reload()
+    db.use_engine("sqlite:///:memory:")
+    monkeypatch.setattr(mailer, "authenticate", lambda *a: (False, "spoof"))
+    monkeypatch.setattr(mailer, "send", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("smtp down")))
+    res = inbox.handle(_mail(9))
+    assert res["action"]["alert_sent"] is False
+    assert any(e["kind"] == "alert_failed" for e in db.rows(db.events.select()))
