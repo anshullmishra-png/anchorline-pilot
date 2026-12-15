@@ -61,7 +61,7 @@ docs/build_plan.md      decision analysis, rubric and plan
 
 1. **Alpaca:** at alpaca.markets, open **two paper accounts**, one for the shakedown and one for the pilot (or reset one before the 14th). Copy each account's API key ID and secret. Never use a live account.
 2. **Gemini:** create a key at aistudio.google.com.
-3. **Gmail for the system:** create a new account, turn on 2-Step Verification, then create an app password at myaccount.google.com/apppasswords.
+3. **Gmail:** either (a) a new account with 2-Step Verification and an app password from myaccount.google.com/apppasswords (`MAIL_APP_PASSWORD`), or (b) any Gmail, including a personal one, with OAuth: follow the steps at the top of `scripts/gmail_oauth.py` and set the three `GMAIL_OAUTH_*` variables. In Testing mode Google expires the OAuth token after 7 days, so create it on or after 12 Dec. Either way the system only ever reads mail **from the addresses in `AUTHORIZED_SENDERS`**: nothing else in the mailbox is fetched, stored, shown on the dashboard or replied to.
 4. **Database:** in Vercel, go to Storage, then Marketplace, then **Neon Postgres** (free) and copy the `DATABASE_URL`.
 5. **Local check:** copy `.env.example` to `.env` and fill it in, then run:
    ```
