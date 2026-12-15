@@ -45,7 +45,10 @@ def test_quoted_history_is_dropped():
 
 
 @pytest.fixture()
-def client():
+def client(monkeypatch):
+    # the test data is stamped "now", so the pilot window must already have started
+    from anchorline.timeutil import now_et as _now
+    monkeypatch.setenv("PILOT_START", (_now().date().replace(day=1)).isoformat())
     reload()
     db.use_engine("sqlite:///:memory:")
     from anchorline.timeutil import iso, now_utc

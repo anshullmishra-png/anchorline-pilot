@@ -8,8 +8,9 @@
    Sign in with the Gmail account the system will use. The script prints GMAIL_OAUTH_REFRESH_TOKEN:
    put it in .env and in Vercel's environment variables.
 
-While the consent screen is in "Testing", Google expires the refresh token after 7 days.
-For the 14-18 Dec pilot, run this on or after 12 Dec.
+While the consent screen is in "Testing", Google expires the refresh token after 7 days, so switch the
+consent screen to "In production" first and create the token after switching (the 17-24 Dec pilot is longer
+than 7 days from setup). An app password (MAIL_APP_PASSWORD) never expires and also works.
 """
 import http.server
 import os

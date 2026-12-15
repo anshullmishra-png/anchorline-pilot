@@ -1,4 +1,6 @@
 # Anchorline Capital: News-Driven Pilot
+
+> **Dates superseded:** submission moved to 16 Dec (midnight IST) and the pilot window to 17–24 Dec 2026. The dates below are the original plan; the README has the current ones.
 ## Problem analysis, build design rubric and detailed build plan
 
 *Method: AI Build Decision Playbook (Gates 0–4, evals, ship questions) combined with a deep-problem-solving pass (clarify → structure → hypothesis → analyse → conclude). Learning exercise only. Not investment advice. Paper account only.*

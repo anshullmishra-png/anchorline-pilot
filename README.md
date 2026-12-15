@@ -1,6 +1,6 @@
 # Anchorline Capital: News-Driven Paper-Trading Pilot
 
-An autonomous system that reads public company news and SEC filings, buys US stocks on specific positive events, and sells each one within three trading days. It runs 14–18 Dec 2026 on an **Alpaca paper account** with pretend money and real prices. It emails a report every evening, follows condition changes sent by email, and serves a dashboard with three views.
+An autonomous system that reads public company news and SEC filings, buys US stocks on specific positive events, and sells each one within three trading days. It runs 17–24 Dec 2026 (six US trading days; 24 Dec closes early at 13:00 ET, 25 Dec is a holiday) on an **Alpaca paper account** with pretend money and real prices. It emails a report every evening, follows condition changes sent by email, and serves a dashboard with three views.
 
 > Learning exercise. Paper account only. Nothing here is investment advice.
 
@@ -80,19 +80,19 @@ docs/build_plan.md      decision analysis, rubric and plan
    Vercel's free Hobby plan only allows daily crons, hence the external trigger. (On Vercel Pro you could use native crons.)
 8. **Scheduler (backup) and watchdog:** these are already in `.github/workflows/` (`cron.yml`, `watchdog.yml`). In GitHub, open Settings, then Secrets and variables, then Actions. Add a **variable** `APP_URL` (your deployment URL, no trailing slash) and a **secret** `CRON_SECRET`. Do not also copy `docs/cron-backup.workflow.yml`: it is the same workflow and would create a duplicate. Duplicate calls are harmless.
 
-## Shakedown (Thu 10 and Fri 11 Dec, 20:00–02:30 IST)
+## Shakedown (Wed 16 Dec, from 20:00 IST)
 
-Use the **shakedown** paper keys and set `PILOT_START=2026-12-10`, `PILOT_END=2026-12-11`, `REPORT_TO=<your email>`, `AUTHORIZED_SENDERS=<your email>,squad_1@pg27.mesaschool.co`. Then check the following:
+Use the **shakedown** paper keys and set `PILOT_START=2026-12-16`, `PILOT_END=2026-12-16`, `MAIL_SINCE=2026-12-15`, `REPORT_TO=<your email>`, `AUTHORIZED_SENDERS=<a second email of yours>,squad_1@pg27.mesaschool.co` (the system ignores mail sent from its own address, so test from a different one). Then check the following:
 - Entries appear after 09:45 ET (20:15 IST). Open a trade on the dashboard: does the link open, and does the quote appear in the article?
 - Send yourself a condition change ("keep 30% cash"). A confirmation reply should arrive within about 5 minutes, and the dashboard should show conditions v2.
 - Send one from an unlisted address. It should show as ignored, with no reply.
 - The 3-session exit and the Friday flatten.
 - The `/health` heartbeat stays under 5 minutes during market hours.
 
-## Go-live (by Sun 13 Dec)
+## Go-live (submit by Wed 16 Dec, midnight IST)
 
 1. Switch the keys to the **pilot** paper account and run `python scripts/setup_account.py` against it.
-2. Set `PILOT_START=2026-12-14`, `PILOT_END=2026-12-18`, `REPORT_TO=squad_1@pg27.mesaschool.co`, `AUTHORIZED_SENDERS=squad_1@pg27.mesaschool.co`, `MAIL_SINCE=2026-12-13`.
+2. Set `PILOT_START=2026-12-17`, `PILOT_END=2026-12-24`, `REPORT_TO=squad_1@pg27.mesaschool.co`, `AUTHORIZED_SENDERS=squad_1@pg27.mesaschool.co`, `MAIL_SINCE=2026-12-16`. If the graders' window turns out different, change only these three dates; set the end later rather than earlier.
 3. `python scripts/reset_db.py --yes-delete-everything` (with the production `DATABASE_URL`) so graders see only pilot data.
 4. Redeploy, then open `/`, `/karthik`, `/family/07` and `/owner` on a phone over mobile data.
 5. Submit the dashboard URL, this repo, the **pilot** paper key pair (through the form) and the system's email address.
@@ -108,4 +108,4 @@ Use the **shakedown** paper keys and set `PILOT_START=2026-12-10`, `PILOT_END=20
 
 ## Default assumptions (the case doesn't specify these)
 
-A completed trade is a full buy-and-sell round trip. "Within three trading days" counts the entry day as day 1. The 10% cap holds at all times. Trading is long-only with no margin. All positions are flat by 15:30 ET on Fri 18 Dec. Family shares are illustrative and add up to 100%. Stocks only, no ETFs. Gemini prices in `settings.py` need checking against Google's price list.
+A completed trade is a full buy-and-sell round trip. "Within three trading days" counts the entry day as day 1. The 10% cap holds at all times. Trading is long-only with no margin. All positions are flat before the close on the last pilot day (by 12:30 ET on Thu 24 Dec, an early-close day). Family shares are illustrative and add up to 100%. Stocks only, no ETFs. Gemini prices in `settings.py` need checking against Google's price list.
