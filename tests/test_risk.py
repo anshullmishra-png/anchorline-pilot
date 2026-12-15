@@ -193,3 +193,21 @@ def test_untracked_and_breaches():
 def test_flatten_blocks_new_entries():
     d = check_entry(prop(score_total=95, trust=0.9), book(), C.model_copy(update={"flatten_now": True}), t(MON, 10, 0))
     assert not d.approved
+
+
+def test_early_close_moves_sell_and_buy_times_forward():
+    from anchorline.execution import for_todays_close
+    early = for_todays_close(C, "13:00")                       # e.g. 24 Dec
+    assert early.exit_sweep_et == "12:30" and early.entry_cutoff_et == "12:00"
+    assert early.last_day_entry_cutoff_et == "12:00"
+    assert for_todays_close(C, "16:00") is C and for_todays_close(C, None) is C   # normal day / unknown
+    assert C.exit_sweep_et == "15:30"                           # stored rules are never changed
+
+
+def test_time_exit_happens_before_an_early_close():
+    from anchorline.execution import for_todays_close
+    day3 = date(2026, 12, 24)
+    ot = OpenTrade("T1", "ABC", date(2026, 12, 22), day3, 500.0)
+    acts = dict(exit_actions([ot], book(), for_todays_close(C, "13:00"), t(day3, 12, 35), SESSIONS, date(2026, 12, 31)))
+    assert "T1" in acts
+    assert not dict(exit_actions([ot], book(), C, t(day3, 12, 35), SESSIONS, date(2026, 12, 31)))  # old behaviour: too late
