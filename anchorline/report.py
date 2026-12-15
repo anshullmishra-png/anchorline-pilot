@@ -248,7 +248,8 @@ def build_report(kind: str) -> tuple[str, str]:
     L.append("Paper account only (no real money). Not investment advice.")
     L.append("")
     if kind == "start":
-        L += ["The pilot starts tonight at the US open (20:00 IST). The system runs on its own until Fri 18 Dec close.",
+        L += ["The pilot starts tonight at the US open (20:00 IST). The system runs on its own until the close on "
+              f"{s.pilot_end:%a %d %b}.",
               "How it decides: it reads SEC 8-K filings and the Alpaca/Benzinga news feed, screens for specific,",
               "new, company-specific positive events, scores each one on a fixed 100-point rubric, and buys only",
               f"above {cond.min_score}/100. Code (not the AI) enforces every limit below and places every order.", ""]
