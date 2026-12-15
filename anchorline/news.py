@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 import xml.etree.ElementTree as ET_XML
 from datetime import timedelta
 
@@ -56,7 +57,9 @@ def _store(item: dict) -> bool:
     return db.try_insert(db.news_items, item)
 
 
-def ingest_alpaca(alp: Alpaca, max_pages: int = 6) -> int:
+def ingest_alpaca(alp: Alpaca, max_pages: int = 6, deadline: float | None = None) -> int:
+    """Fetch new Alpaca/Benzinga news. Progress is saved after every page and the step stops at the deadline,
+    so a slow or interrupted run never loses what it already stored (and never blocks triage forever)."""
     last = parse_iso(db.kv_get("alpaca_news_cursor")) or (now_utc() - timedelta(hours=MAX_AGE_HOURS))
     start = max(last, now_utc() - timedelta(hours=MAX_AGE_HOURS)) - timedelta(minutes=2)
     token, added, newest = None, 0, last
@@ -83,10 +86,13 @@ def ingest_alpaca(alp: Alpaca, max_pages: int = 6) -> int:
             ts = parse_iso(n.get("created_at"))
             if ts and ts > newest:
                 newest = ts
+        if newest and newest != last:
+            db.kv_set("alpaca_news_cursor", iso(newest))  # saved per page: a timeout keeps this progress
         token = data.get("next_page_token")
         if not token:
             break
-    db.kv_set("alpaca_news_cursor", iso(newest))
+        if deadline is not None and time.time() > deadline:
+            break
     return added
 
 

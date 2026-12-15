@@ -97,7 +97,7 @@ def think_tick() -> dict:
         res["broker"] = f"ERROR {e}"
         _record("think", started, res)
         return res
-    _step(res, "ingest_alpaca", news.ingest_alpaca, alp)
+    _step(res, "ingest_alpaca", news.ingest_alpaca, alp, 6, t0 + 20)  # at most ~20 s of news per tick
     _step(res, "ingest_edgar", news.ingest_edgar)
     _step(res, "weekly_theme", weekly.ensure_theme)  # once per ISO week; sets the watchlist
     if time.time() < deadline - 10:

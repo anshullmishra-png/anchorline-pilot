@@ -25,7 +25,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.pool import NullPool, StaticPool
+from sqlalchemy.pool import StaticPool
 
 from .settings import settings
 from .timeutil import iso, now_utc, parse_iso
@@ -222,9 +222,16 @@ def engine() -> Engine:
         if url.startswith("sqlite") and ":memory:" in url:
             _engine = create_engine(url, poolclass=StaticPool, connect_args={"check_same_thread": False})
         else:
-            _engine = create_engine(url, poolclass=NullPool)
+            _engine = _pooled(url)
         md.create_all(_engine)
     return _engine
+
+
+def _pooled(url: str) -> Engine:
+    """Reuse connections within a warm function instance. Opening a new TLS connection to Neon for every query
+    cost ~0.1-0.2 s each (a 50-item news page took ~20 s). pre_ping drops connections Neon closed while the
+    compute scaled to zero; recycle keeps them younger than Neon's idle timeout."""
+    return create_engine(url, pool_size=3, max_overflow=7, pool_pre_ping=True, pool_recycle=240, pool_timeout=10)
 
 
 def use_engine(url: str) -> Engine:
@@ -235,7 +242,7 @@ def use_engine(url: str) -> Engine:
     if ":memory:" in url:
         _engine = create_engine(url, poolclass=StaticPool, connect_args={"check_same_thread": False})
     else:
-        _engine = create_engine(url, poolclass=NullPool)
+        _engine = _pooled(url)
     md.create_all(_engine)
     return _engine
 

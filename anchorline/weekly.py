@@ -56,6 +56,7 @@ def ensure_theme() -> str:
     week = week_key(now_et().date())
     if current_theme() is not None:
         return "exists"
+    db.release_if_stale(f"theme:{week}", 300)  # a run cut off mid-call must not block the theme for the week
     if not db.claim(f"theme:{week}"):
         return "in progress"
     try:
