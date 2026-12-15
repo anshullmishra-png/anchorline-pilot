@@ -175,6 +175,36 @@ def _answer(e: dict, out: EmailOut, role: str, family_id: str = "") -> None:
     _reply(e, e["subject"], text + (f"\n\nDashboard: {dash}{page}" if dash else "") + SIGN)
 
 
+ALERTS_PER_DAY = 3
+
+
+def _alert_unverified(e: dict, detail: str) -> bool:
+    """New email (not a reply) to the report address: an instruction was blocked because its sender could not be
+    verified. Capped per day so a flood of forged mail cannot flood Karthik's inbox. Never raises."""
+    s = settings()
+    key = f"unverified_alerts:{now_utc().date()}"
+    sent_today = int(db.kv_get(key, 0) or 0)
+    if sent_today >= ALERTS_PER_DAY or e.get("automated") or not s.report_to:
+        return False
+    lines = [ln for ln in (e.get("body") or "").splitlines() if ln.strip()][:6]
+    preview = "\n".join(f"    {ln[:160]}" for ln in lines) or "    (empty)"
+    text = (f"An email that claimed to come from {e['from_addr']} was BLOCKED, because the mail server's proof "
+            f"that it really came from that address was missing or wrong ({detail}).\n\n"
+            "Nothing was changed. The pilot's rules are exactly as they were.\n\n"
+            f"Received: {e.get('received_at')}\nSubject: {e['subject'][:200]}\nFirst lines:\n{preview}\n\n"
+            f"If this was you, please send it again directly from {s.authorized_senders[0] if s.authorized_senders else 'your usual address'} "
+            "(not forwarded). If it was not you, someone tried to give the pilot instructions in your name; "
+            "no action is needed.")
+    try:
+        mailer.send(s.report_to, f"[Anchorline pilot] Blocked an unverified email: {e['subject'][:80]}", text + SIGN)
+    except Exception as ex:
+        db.log_event("error", "alert_failed", f"could not send the unverified-email alert: {ex}")
+        return False
+    db.kv_set(key, sent_today + 1)
+    db.log_event("warn", "unverified_alert", f"alerted {s.report_to} about '{e['subject'][:80]}'")
+    return True
+
+
 def _for_karthik(e: dict, what: str) -> None:
     """Shown in Karthik's next daily report under REQUESTS FOR YOU."""
     db.log_event("info", "for_karthik", f"{e['from_addr']} \"{e['subject'][:80]}\": {what}")
@@ -186,8 +216,10 @@ def handle(e: dict) -> dict:
     action: dict = {"auth": detail}
     if not ok:
         # Only mail FROM an authorised address is ever fetched (mailer.from_filter), so what reaches here is a
-        # forged copy of that address. Never reply: the reply would land in the real Karthik's inbox.
+        # forged copy of that address, or a genuine one that lost its proof on the way. Never REPLY to it (that
+        # would answer the forger's thread); instead send Karthik a separate alert straight away.
         db.log_event("warn", "email_untrusted", f"{e['from_addr']}: '{e['subject']}' ignored ({detail})")
+        action["alert_sent"] = _alert_unverified(e, detail)
         return {"authenticated": False, "auth_detail": detail, "intent": "UNTRUSTED", "action": action, "reply": False}
     out = classify(e["subject"], e["body"])
     if out is None:
