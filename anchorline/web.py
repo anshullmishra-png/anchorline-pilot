@@ -458,9 +458,34 @@ def admin_evals(request: Request, offset: int = 0, limit: int = 6):
     return JSONResponse(run_slice(offset=offset, limit=min(limit, 8), workers=8))
 
 
+def dispatch_self(path: str) -> JSONResponse:
+    """Start the slow job as its OWN function run and answer at once.
+
+    cron-job.org waits at most 30 s and switches a job off after ~25 "failures"; think/analyse need up to ~55 s.
+    So the scheduler's call starts a second request to this same site and returns within a few seconds. The second
+    run keeps going to the end even though nobody waits for its answer (Vercel finishes a request whose caller left).
+    """
+    import httpx
+
+    s = settings()
+    if not s.public_url:
+        return JSONResponse({"dispatched": False, "error": "PUBLIC_URL is not set"}, status_code=500)
+    url = s.public_url.rstrip("/") + path
+    try:
+        httpx.get(url, headers={"Authorization": f"Bearer {s.cron_secret}"},
+                  timeout=httpx.Timeout(connect=5.0, read=3.0, write=5.0, pool=5.0))
+    except httpx.ReadTimeout:
+        pass  # expected: the job is running and we do not wait for it
+    except httpx.HTTPError as e:
+        return JSONResponse({"dispatched": False, "error": e.__class__.__name__}, status_code=502)
+    return JSONResponse({"dispatched": True, "path": path}, status_code=200)
+
+
 @app.api_route("/api/cron/analyse", methods=["GET", "POST"])
 def cron_analyse(request: Request):
     _guard_cron(request)
+    if request.query_params.get("async") == "1":
+        return dispatch_self("/api/cron/analyse")
     from .jobs import analyse_tick
 
     return JSONResponse(json.loads(json.dumps(analyse_tick(), default=str)))
@@ -469,6 +494,8 @@ def cron_analyse(request: Request):
 @app.api_route("/api/cron/think", methods=["GET", "POST"])
 def cron_think(request: Request):
     _guard_cron(request)
+    if request.query_params.get("async") == "1":
+        return dispatch_self("/api/cron/think")
     from .jobs import think_tick
 
     return JSONResponse(json.loads(json.dumps(think_tick(), default=str)))

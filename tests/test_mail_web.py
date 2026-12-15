@@ -253,3 +253,36 @@ def test_after_the_us_close_the_next_session_is_tonight(monkeypatch):
 def test_alert_endpoint_needs_the_cron_secret(client):
     r = client.post("/api/cron/alert", json={"kind": "x", "message": "test"})
     assert r.status_code in (401, 403)
+
+
+def test_async_cron_starts_the_job_and_answers_at_once(client, monkeypatch):
+    import httpx
+    from anchorline.settings import reload
+    monkeypatch.setenv("CRON_SECRET", "s3cret")
+    monkeypatch.setenv("PUBLIC_URL", "https://example.test")
+    reload()
+    calls = []
+
+    def fake_get(url, headers=None, timeout=None):
+        calls.append((url, headers))
+        raise httpx.ReadTimeout("job still running")
+    monkeypatch.setattr(httpx, "get", fake_get)
+    auth = {"Authorization": "Bearer s3cret"}
+    for job in ("think", "analyse"):
+        r = client.get(f"/api/cron/{job}?async=1", headers=auth)
+        assert r.status_code == 200 and r.json()["dispatched"] is True
+    # the second call goes to the plain endpoint (no async flag, so no loop) with the secret
+    assert [c[0] for c in calls] == ["https://example.test/api/cron/think", "https://example.test/api/cron/analyse"]
+    assert calls[0][1] == auth
+    assert client.get("/api/cron/think?async=1").status_code == 401          # still needs the secret
+
+
+def test_async_cron_reports_a_failed_start(client, monkeypatch):
+    import httpx
+    from anchorline.settings import reload
+    monkeypatch.setenv("CRON_SECRET", "s3cret")
+    monkeypatch.setenv("PUBLIC_URL", "https://example.test")
+    reload()
+    monkeypatch.setattr(httpx, "get", lambda *a, **k: (_ for _ in ()).throw(httpx.ConnectError("down")))
+    r = client.get("/api/cron/think?async=1", headers={"Authorization": "Bearer s3cret"})
+    assert r.status_code == 502 and r.json()["dispatched"] is False
