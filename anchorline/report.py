@@ -16,7 +16,6 @@ from . import db, learning, mailer
 from .settings import settings
 from .timeutil import ET, IST, fmt_both, fmt_et, iso, now_et, now_utc, parse_iso, weekday_sessions
 
-TARGET_TRADES = 20
 
 
 def _alp():

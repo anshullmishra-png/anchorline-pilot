@@ -185,18 +185,10 @@ def handle(e: dict) -> dict:
     ok, detail = mailer.authenticate(e["from_addr"], e["auth_results"], s.authorized_senders)
     action: dict = {"auth": detail}
     if not ok:
+        # Only mail FROM an authorised address is ever fetched (mailer.from_filter), so what reaches here is a
+        # forged copy of that address. Never reply: the reply would land in the real Karthik's inbox.
         db.log_event("warn", "email_untrusted", f"{e['from_addr']}: '{e['subject']}' ignored ({detail})")
-        replied = False
-        key = f"unauth_replies:{now_utc().date()}"
-        sent_today = int(db.kv_get(key, 0) or 0)
-        if sent_today < 5 and mailer.should_reply_unauthorised(e, s.authorized_senders):
-            db.kv_set(key, sent_today + 1)
-            _reply(e, e["subject"], "This address is not authorised to give instructions to the Anchorline pilot, "
-                   "so nothing was changed. If you work with Anchorline, please ask the investment head to send the "
-                   "request." + SIGN)
-            replied = True
-        action["unauthorised_reply"] = replied
-        return {"authenticated": False, "auth_detail": detail, "intent": "UNTRUSTED", "action": action, "reply": replied}
+        return {"authenticated": False, "auth_detail": detail, "intent": "UNTRUSTED", "action": action, "reply": False}
     out = classify(e["subject"], e["body"])
     if out is None:
         raise RuntimeError("email classifier unavailable")  # retried on the next tick
