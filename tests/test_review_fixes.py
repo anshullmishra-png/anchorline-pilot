@@ -1,12 +1,9 @@
 """Fixes from the repo review: sell-everything pauses buying, trade-target pace, unauthorised-sender replies."""
 from anchorline.conditions import Conditions, apply_diff, schema_for_prompt
-from anchorline.mailer import should_reply_unauthorised
 from anchorline.report import pace_lines
 
 DOM = "pg27.mesaschool.co"
 AUTH = ["squad_1@pg27.mesaschool.co"]
-PASS = ["mx.google.com; dkim=pass header.i=@outsider.com; spf=pass smtp.mailfrom=bob@outsider.com; "
-        "dmarc=pass header.from=outsider.com"]
 
 
 def test_sell_everything_also_pauses_buying():
@@ -52,19 +49,6 @@ def test_final_shortfall_explains_quality():
 
 def test_target_met():
     assert "met" in pace_lines(_p(completed=21))[0]
-
-
-def test_reply_to_real_outsider():
-    assert should_reply_unauthorised({"from_addr": "bob@outsider.com", "auth_results": PASS}, AUTH)
-
-
-def test_no_reply_to_spoof_or_automated_or_noreply():
-    spoof = {"from_addr": "bob@outsider.com", "auth_results": ["mx.google.com; dkim=fail; spf=fail; dmarc=fail"]}
-    assert not should_reply_unauthorised(spoof, AUTH)
-    assert not should_reply_unauthorised({"from_addr": "bob@outsider.com", "auth_results": PASS, "automated": True}, AUTH)
-    assert not should_reply_unauthorised({"from_addr": "noreply@outsider.com", "auth_results": PASS}, AUTH)
-    # a forged copy of Karthik's own address never gets a reply (it would land in the real inbox)
-    assert not should_reply_unauthorised({"from_addr": AUTH[0], "auth_results": []}, AUTH)
 
 
 # ---- who may do what (RACI): only Karthik changes; others get information; unclear -> ask

@@ -52,8 +52,8 @@ anchorline/
   weekly.py             weekly theme, watchlist, source scorecard
   report.py             daily email + all dashboard numbers
   llm.py  prompts.py    Gemini wrapper (cost log, budget cap) + versioned prompts
-tests/                  70 unit/integration tests (pytest)
-evals/                  model evals: email parsing, triage, prompt injection
+tests/                  unit and integration tests (pytest; run in CI on every push)
+evals/                  model evals: email parsing, triage, prompt injection, end-to-end email flows
 scripts/                check_setup, setup_account, run_local, reset_db
 docs/build_plan.md      decision analysis, rubric and plan
 ```

@@ -95,6 +95,45 @@ def news_case(c):
     return True, notes
 
 
+def flow_case(c):
+    """End to end: a real email through inbox.handle() with the real AI classifier. Only the mail server is faked
+    (authentication passes, replies are captured). Checks the route taken, the rules in force and the reply."""
+    from anchorline import inbox, mailer
+    from anchorline.timeutil import iso, now_utc
+
+    db.use_engine("sqlite:///:memory:")
+    cmod.current()
+    if c.get("start"):
+        cmod.save(Conditions(**c["start"]), None, "eval start", {})
+    if c.get("start_pending"):
+        db.kv_set(inbox.PENDING_KEY, {"email_id": "<held>", "subject": c["start_pending"]["subject"],
+                                      "body": c["start_pending"]["body"], "at": iso(now_utc())})
+    sent = []
+    real_auth, real_send = mailer.authenticate, mailer.send
+    mailer.authenticate = lambda *a: (True, "authenticated (eval)")
+    mailer.send = lambda to, subj, text, **k: sent.append(text) or "<eval>"
+    try:
+        res = inbox.handle({"id": f"<{c['id']}>", "from_addr": "squad_1@pg27.mesaschool.co", "auth_results": [],
+                            "subject": c.get("subject", c["id"]), "body": c["body"], "received_at": iso(now_utc()),
+                            "references": ""})
+    finally:
+        mailer.authenticate, mailer.send = real_auth, real_send
+    _, cond = cmod.current()
+    route = res["action"].get("route")
+    notes = f"route={route} role={res['action'].get('sender_role')} reply={(sent[0] if sent else '')[:160]!r}"
+    if c.get("route") and route != c["route"]:
+        return False, notes
+    for k, v in c.get("expect", {}).items():
+        if getattr(cond, k) != v:
+            return False, notes + f" {k}={getattr(cond, k)}"
+    for frag in c.get("reply_has", []):
+        if not any(frag in t for t in sent):
+            return False, notes + f" (reply lacks {frag!r})"
+    if c.get("pending") and not db.kv_get(inbox.PENDING_KEY):
+        return False, notes + " (request was not held)"
+    return True, notes
+
+
 def all_cases():
     return [("email", c) for c in load("cases_email.jsonl")] + [("news", c) for c in load("cases_news.jsonl")]
 
@@ -102,7 +141,7 @@ def all_cases():
 def run_case(kind_case):
     kind, c = kind_case
     try:
-        ok, notes = (email_case if kind == "email" else news_case)(c)
+        ok, notes = {"email": email_case, "news": news_case, "flow": flow_case}[kind](c)
     except Exception as e:
         ok, notes = False, f"error {e.__class__.__name__}: {str(e)[:200]}"
     return (c["id"], c["severity"], ok, notes)
@@ -122,6 +161,8 @@ def main():
     db.use_engine("sqlite:///:memory:")
     cmod.current()
     rows = run_slice(workers=4)["rows"]
+    # end-to-end flows share the database and the mail stubs, so they run one at a time
+    rows += [run_case(("flow", c)) for c in load("cases_flow.jsonl")]
     crit = [r for r in rows if r[1] == "critical"]
     high = [r for r in rows if r[1] == "high"]
     for r in rows:

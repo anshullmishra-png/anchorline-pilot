@@ -76,20 +76,6 @@ def authenticate(from_addr: str, auth_results: list[str], authorized: list[str])
     return False, "From matches but the domain's DKIM/SPF/DMARC did not pass (possible spoof)"
 
 
-NO_REPLY_LOCAL = ("noreply", "no-reply", "donotreply", "do-not-reply", "mailer-daemon", "postmaster", "bounce")
-
-
-def should_reply_unauthorised(e: dict, authorized: list[str]) -> bool:
-    """Reply 'not authorised' only to a REAL sender: their own domain verified, not automated, not a no-reply box.
-    Never reply to a spoof of an authorised address: the reply would land in the real Karthik's inbox."""
-    addr = (e.get("from_addr") or "").lower()
-    if not addr or addr in authorized or e.get("automated"):
-        return False
-    if addr.split("@")[0] in NO_REPLY_LOCAL or any(addr.startswith(x) for x in NO_REPLY_LOCAL):
-        return False
-    return bool(domain_verified(addr, e.get("auth_results") or []))
-
-
 # ---------- login: Gmail OAuth (XOAUTH2) if configured, else app password ----------
 
 _token: dict = {}
