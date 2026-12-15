@@ -337,6 +337,13 @@ def build_report(kind: str) -> tuple[str, str]:
                                                                else "")) if e["intent"] == "UNTRUSTED" else "")
                      + (f"; from {act.get('sender_role')}" if act.get("sender_role") not in (None, "karthik") else "")
                      + ("; HELD, waiting for your confirmation" if act.get("held") else ""))
+    unread = [e for e in g["events"] if e["kind"] == "school_email_unread"]
+    if unread:
+        L.append("")
+        L.append("EMAILS FROM A SCHOOL ADDRESS THAT WERE NOT READ")
+        for e in unread:
+            L.append(f"  • {e['message']}")
+        L.append("  If one of these was meant for the pilot, please resend it from the authorised address.")
     asks = [e for e in g["events"] if e["kind"] == "for_karthik"]
     if asks:
         L.append("")

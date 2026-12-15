@@ -320,11 +320,36 @@ def handle(e: dict) -> dict:
     return {"authenticated": True, "auth_detail": detail, "intent": intent, "action": action, "reply": reply}
 
 
+SCHOOL_CHECK_MINUTES = 10
+
+
+def note_skipped_school_mail() -> int:
+    """Every 10 minutes: record school-domain mail the pilot does not read (sender + subject only), so Karthik's
+    report can say 'an email from a school address was not read'. Never touches other mail. Never raises."""
+    last_check = db.kv_get("school_check_at")
+    if last_check and (now_utc() - parse_iso(last_check)).total_seconds() < SCHOOL_CHECK_MINUTES * 60:
+        return 0
+    db.kv_set("school_check_at", iso(now_utc()))
+    try:
+        last_uid = int(db.kv_get("school_last_uid", 0) or 0)
+        skipped, max_uid = mailer.fetch_skipped_school(last_uid)
+    except Exception as e:
+        db.log_event("warn", "school_check_failed", str(e)[:300])
+        return 0
+    for m in skipped:
+        db.log_event("warn", "school_email_unread",
+                     f"{m['from_addr']} \"{m['subject']}\": not read, because only "
+                     f"{', '.join(settings().authorized_senders)} can instruct the pilot")
+    db.kv_set("school_last_uid", max_uid)
+    return len(skipped)
+
+
 def process_inbox() -> dict:
     stats = {"new": 0, "untrusted": 0, "changes": 0, "errors": 0}
     s = settings()
     if not mailer.mail_configured():
         return stats
+    stats["school_unread"] = note_skipped_school_mail()
     last_uid = int(db.kv_get("imap_last_uid", 0) or 0)
     msgs, max_uid = mailer.fetch_new(last_uid)
     own = s.mail_address.lower()
