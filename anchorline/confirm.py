@@ -39,6 +39,8 @@ LABELS = {
     "paused": ("New purchases", "paused"),
     "flatten_now": ("Sell everything now", "yesno"),
     "target_trades": ("Completed trades needed", "int"),
+    "min_market_cap_usd": ("Minimum company size", "usd"),
+    "allowed_sources": ("News sources followed", "list"),
     "report_time_et": ("Daily report time", "time"),
     "extra_report_recipients": ("Extra report recipients", "list"),
     "free_text_rules": ("Extra rules for the AI", "list"),
@@ -61,6 +63,9 @@ def fmt(key: str, v) -> str:
         return f"${float(v):,.2f}"
     if kind == "volume":
         return f"${float(v) / 1e6:,.0f}M a day"
+    if kind == "usd":
+        f = float(v)
+        return "no minimum" if f == 0 else (f"${f / 1e9:,.1f} billion" if f >= 1e9 else f"${f / 1e6:,.0f} million")
     if kind == "mult":
         return f"{float(v):g}x normal"
     if kind == "paused":
@@ -158,7 +163,8 @@ def confirmation(*, received_at: str, effective_at: datetime | None, version: in
         for k, v in applied.items():
             if k == "free_text_rules":
                 added = [r for r in v if r not in old.free_text_rules]
-                L += [f"  - New rule for the AI: \"{r}\"" for r in added]
+                L += [f"  - New rule for the AI: \"{r}\" (applied by AI judgement, not a hard check in code)"
+                      for r in added]
             else:
                 L.append(f"  - {label(k)}: {fmt(k, getattr(old, k, None))} -> {fmt(k, v)}")
     if effects:

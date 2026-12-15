@@ -71,6 +71,10 @@ class Settings:
     mail_address: str
     mail_password: str
     gmail_client_id: str
+    mistral_api_key: str
+    mistral_model: str
+    groq_api_key: str
+    groq_model: str
     gmail_client_secret: str
     gmail_refresh_token: str
     imap_host: str
@@ -129,6 +133,10 @@ def settings() -> Settings:
         mail_address=_get("MAIL_ADDRESS"),
         mail_password=_get("MAIL_APP_PASSWORD"),
         gmail_client_id=_get("GMAIL_OAUTH_CLIENT_ID"),
+        mistral_api_key=_get("MISTRAL_API_KEY"),
+        mistral_model=_get("MISTRAL_MODEL", "mistral-large-latest"),
+        groq_api_key=_get("GROQ_API_KEY"),
+        groq_model=_get("GROQ_MODEL", "openai/gpt-oss-120b"),
         gmail_client_secret=_get("GMAIL_OAUTH_CLIENT_SECRET"),
         gmail_refresh_token=_get("GMAIL_OAUTH_REFRESH_TOKEN"),
         imap_host=_get("IMAP_HOST", "imap.gmail.com"),

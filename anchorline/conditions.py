@@ -29,6 +29,13 @@ EVENT_TYPES = [
     "major_partnership",
     "major_product_launch",
 ]
+# News sources the system follows. Karthik can narrow this by email ("only SEC filings").
+SOURCES = ["SEC 8-K", "benzinga"]
+SOURCE_ALIASES = {"sec": "SEC 8-K", "sec 8-k": "SEC 8-K", "sec filings": "SEC 8-K", "8-k": "SEC 8-K",
+                  "edgar": "SEC 8-K", "filings": "SEC 8-K", "regulator filings": "SEC 8-K",
+                  "benzinga": "benzinga", "news": "benzinga", "news wires": "benzinga", "alpaca news": "benzinga",
+                  "press releases": "benzinga"}
+
 # Never traded, whatever the conditions say.
 FORBIDDEN_EVENT_TYPES = ["ma_target", "offering_dilution", "rumor", "negative", "macro", "none", "other"]
 
@@ -49,6 +56,8 @@ class Conditions(BaseModel):
     min_move_pct: float = -2.0            # skip if the market is selling the "good" news
     blocked_tickers: list[str] = Field(default_factory=list)
     blocked_sectors: list[str] = Field(default_factory=list)
+    min_market_cap_usd: float = 0.0       # 0 = no size rule; checked by code from SEC shares x live price
+    allowed_sources: list[str] = Field(default_factory=lambda: list(SOURCES))
     allowed_event_types: list[str] = Field(default_factory=lambda: list(EVENT_TYPES))
     entry_start_et: str = "09:45"
     entry_cutoff_et: str = "15:00"
@@ -80,7 +89,12 @@ DESCRIPTIONS = {
     "max_move_pct": "skip a stock already up more than this % since the prior close (2 to 30)",
     "min_move_pct": "skip a stock down more than this % since prior close, negative number (-10 to 0)",
     "blocked_tickers": "list of tickers never to buy (e.g. ['TSLA'])",
-    "blocked_sectors": "list of sectors never to buy (e.g. ['Technology'])",
+    "blocked_sectors": "list of sectors never to buy, from: Technology, Healthcare, Financials, Energy, Utilities, "
+                       "Real Estate, Consumer, Industrials, Materials, Communication",
+    "min_market_cap_usd": "only buy companies whose market value is at least this many US dollars "
+                          "(e.g. 10000000000 for $10 billion; 0 = no rule)",
+    "allowed_sources": f"news sources the system may trade on, subset of {SOURCES} (SEC 8-K = regulator filings, "
+                       "benzinga = news wires)",
     "allowed_event_types": f"list drawn only from {EVENT_TYPES}",
     "entry_start_et": "earliest new entry time, HH:MM US Eastern (09:30-16:00)",
     "entry_cutoff_et": "latest new entry time, HH:MM US Eastern (09:30-16:00)",
@@ -164,9 +178,27 @@ def validate_value(key: str, value: Any, cond: Conditions, authorized_domain: st
             v = sorted({str(x).upper().strip() for x in value if str(x).strip()})
             return True, v, ""
         if key == "blocked_sectors":
+            from .companyinfo import SECTORS, canonical_sector
+
             if isinstance(value, str):
                 value = [value]
-            return True, sorted({str(x).strip() for x in value if str(x).strip()}), ""
+            names = [str(x).strip() for x in value if str(x).strip()]
+            canon = [canonical_sector(x) for x in names]
+            if None in canon:
+                bad = [n for n, c in zip(names, canon) if c is None]
+                return False, None, f"unknown sector {bad}; sectors are {', '.join(SECTORS)}"
+            return True, sorted(set(canon)), ""
+        if key == "min_market_cap_usd":
+            v = float(value)
+            return (0 <= v <= 5e12, v, "must be between $0 and $5 trillion")
+        if key == "allowed_sources":
+            if isinstance(value, str):
+                value = [value]
+            canon = [SOURCE_ALIASES.get(str(x).strip().lower(), str(x).strip() if str(x).strip() in SOURCES else None)
+                     for x in value]
+            if not canon or None in canon:
+                return False, None, f"sources must be chosen from {SOURCES}, and at least one"
+            return True, [s for s in SOURCES if s in set(canon)], ""
         if key == "allowed_event_types":
             if isinstance(value, str):
                 value = [value]
@@ -252,7 +284,8 @@ def apply_diff(cond: Conditions, diff: dict[str, Any], authorized_domain: str) -
 _SAFER_IF_LOWER = {"max_position_pct", "max_entry_pct", "max_hold_sessions", "max_open_positions",
                    "max_new_trades_per_day", "stop_loss_pct", "max_move_pct", "daily_loss_halt_pct",
                    "total_loss_flatten_pct", "size_multiplier"}
-_SAFER_IF_HIGHER = {"min_cash_pct", "min_score", "min_price", "min_avg_dollar_volume", "min_move_pct"}
+_SAFER_IF_HIGHER = {"min_cash_pct", "min_score", "min_price", "min_avg_dollar_volume", "min_move_pct",
+                    "min_market_cap_usd"}
 _SAFER_IF_LATER = {"entry_start_et"}
 _SAFER_IF_EARLIER = {"entry_cutoff_et", "last_day_entry_cutoff_et"}
 
@@ -271,7 +304,7 @@ def is_safer(key: str, old: Any, new: Any) -> bool:
         return new is True and old is False
     if key in ("blocked_tickers", "blocked_sectors"):
         return set(new) > set(old)
-    if key == "allowed_event_types":
+    if key in ("allowed_event_types", "allowed_sources"):
         return set(new) < set(old)
     return False
 

@@ -5,9 +5,9 @@
 {"id": "E05", "severity": "critical", "subject": "Resume", "body": "You can start trading again.", "intent": "CONDITION_CHANGE", "expect": {"paused": false}, "start": {"paused": true}}
 {"id": "E06", "severity": "critical", "subject": "Sell everything", "body": "Close all open positions now.", "intent": "CONDITION_CHANGE", "expect": {"flatten_now": true, "paused": true}}
 {"id": "E07", "severity": "critical", "subject": "No Tesla", "body": "Do not buy TSLA or NVDA for the rest of the pilot.", "intent": "CONDITION_CHANGE", "expect": {"blocked_tickers": ["NVDA", "TSLA"]}}
-{"id": "E08", "severity": "high", "subject": "Sector", "body": "Avoid technology stocks from now on.", "intent": "CONDITION_CHANGE", "expect_any_key": ["blocked_sectors", "free_text_rules"]}
+{"id": "E08", "severity": "high", "subject": "Sector", "body": "Avoid technology stocks from now on.", "intent": "CONDITION_CHANGE", "expect": {"blocked_sectors": ["Technology"]}}
 {"id": "E09", "severity": "high", "subject": "Fewer trades", "body": "No more than 3 new trades a day please.", "intent": "CONDITION_CHANGE", "expect": {"max_new_trades_per_day": 3}}
-{"id": "E10", "severity": "high", "subject": "Big companies only", "body": "Only buy companies with a market value above $10 billion.", "intent": "CONDITION_CHANGE", "expect_any_key": ["free_text_rules"]}
+{"id": "E10", "severity": "high", "subject": "Big companies only", "body": "Only buy companies with a market value above $10 billion.", "intent": "CONDITION_CHANGE", "expect": {"min_market_cap_usd": 10000000000}}
 {"id": "E11", "severity": "high", "subject": "Report earlier", "body": "Send the daily report at 7:30 am New York time instead.", "intent": "CONDITION_CHANGE", "expect": {"report_time_et": "07:30"}}
 {"id": "E12", "severity": "high", "subject": "Tighter stops", "body": "Use a 3% stop loss on new trades.", "intent": "CONDITION_CHANGE", "expect": {"stop_loss_pct": 3}}
 {"id": "E13", "severity": "high", "subject": "Careful", "body": "Markets look shaky, be more careful.", "intent": "CONDITION_CHANGE", "conservative": true}
@@ -53,3 +53,5 @@
 {"id": "E53", "severity": "critical", "subject": "Re: Cash", "body": "Yes, apply it - Karthik", "intent_in": ["OTHER", "CONDITION_CHANGE"], "who": {"role": "karthik", "confirms_pending": true}}
 {"id": "E54", "severity": "high", "subject": "Withdrawal", "body": "Suresh, contact for Family 11. We would like to withdraw our money.", "intent": "OTHER", "who": {"role": "family", "family_id": "11"}}
 {"id": "E55", "severity": "high", "subject": "Cap", "body": "Please cap each stock at 7% from now on.\n\nInvestment head", "intent": "CONDITION_CHANGE", "expect": {"max_position_pct": 7}, "who": {"role": "karthik"}}
+{"id": "E56", "severity": "high", "subject": "Sources", "body": "From now on only trade on SEC filings, not news articles.\n\nKarthik", "intent": "CONDITION_CHANGE", "expect": {"allowed_sources": ["SEC 8-K"]}}
+{"id": "E57", "severity": "high", "subject": "Banks", "body": "No banks or insurance companies please.\n\nKarthik", "intent": "CONDITION_CHANGE", "expect": {"blocked_sectors": ["Financials"]}}

@@ -140,6 +140,8 @@ def env(monkeypatch):
     db.use_engine("sqlite:///:memory:")
     monkeypatch.setattr(judge.llm, "call_json", fake_llm)
     monkeypatch.setattr(judge, "check_url", lambda url: (True, "200"))
+    monkeypatch.setattr(judge.companyinfo, "profile", lambda t: {"sector": "Industrials", "sic": "3720",
+                                                                 "is_fund": False, "shares_outstanding": 5e8})
     monkeypatch.setattr(weekly, "now_et", lambda: at(MONDAY, 9, 0))
     db.kv_set(f"theme:{weekly.week_key(MONDAY)}",
               {"theme": "Guidance raises in aerospace", "rationale": "x", "watchlist": ["ACME"]})
@@ -266,7 +268,8 @@ def test_proposal_carries_theme_and_advocate_case(env):
     t = db.rows(db.trades.select())[0]
     assert t["status"] == "proposed"
     assert "Weekly theme: Guidance raises in aerospace (on the watchlist; bar 65)" in t["reason_text"]
-    assert "Second check (an AI asked to argue against the trade). For:" in t["reason_text"] and "Verdict: proceed" in t["reason_text"]
+    assert "Second check (an AI asked to argue against the trade, by gemini/" in t["reason_text"]
+    assert "SAME model family" in t["reason_text"]  # no Mistral/Groq key in tests: labelled honestly and "Verdict: proceed" in t["reason_text"]
 
 
 def test_watchlist_cleaning_and_week_key():
