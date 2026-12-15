@@ -187,3 +187,9 @@ def test_untracked_and_breaches():
     assert breaches(book(positions={"A": 10_500}), C)
     assert breaches(book(positions={"A": -100}), C)
     assert not breaches(book(positions={"A": 9_000}), C)
+
+
+
+def test_flatten_blocks_new_entries():
+    d = check_entry(prop(score_total=95, trust=0.9), book(), C.model_copy(update={"flatten_now": True}), t(MON, 10, 0))
+    assert not d.approved

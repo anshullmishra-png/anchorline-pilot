@@ -135,6 +135,9 @@ def _reject(trade_id, r, ticker, stage, reason, **extra) -> None:
     db.try_insert(db.trades, base)
 
 
+REPEAT_STORY_HOURS = 6
+
+
 def new_trade_id(ticker: str) -> str:
     return f"T{now_et():%Y%m%d}-{ticker}-{uuid.uuid4().hex[:6]}"
 
@@ -143,6 +146,14 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
     ticker = (r["ticker"] or "").upper()
     tid = new_trade_id(ticker or "NA")
     version, cond = cmod.current()
+    # 0. the same company was already analysed from another story in the last few hours: skip the repeat
+    since = iso(now_utc() - timedelta(hours=REPEAT_STORY_HOURS))
+    earlier = db.one(select(db.trades.c.id).where(db.trades.c.ticker == ticker, db.trades.c.created_at >= since,
+                                                 db.trades.c.stage.is_(None) | (db.trades.c.stage != "precheck")).limit(1))
+    if ticker and earlier:
+        _reject(tid, r, ticker, "precheck", f"repeat story: {ticker} was already analysed from other news in the "
+                f"last {REPEAT_STORY_HOURS} hours ({earlier['id']})")
+        return "rejected"
     # 1. code pre-checks before spending on the strong model
     ctx = market_context(alp, ticker)
     if "error" in ctx:
@@ -245,11 +256,13 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
                                   prompt_version=PROMPT_VERSION)
     common["llm_cost_usd"] = (common.get("llm_cost_usd") or 0) + adv_cost
     if adv is None or adv.verdict not in ("proceed", "reject"):
-        _reject(tid, r, ticker, "advocate", "devil's advocate unavailable or unclear (fail closed)", **common)
+        _reject(tid, r, ticker, "advocate", "second AI check (which argues against each trade) gave no clear answer, so the trade was skipped", **common)
         return "rejected"
-    advocate_note = f"Devil's advocate FOR: {adv.case_for} AGAINST: {adv.case_against} Verdict: {adv.verdict}."
+    advocate_note = (f"Second check (an AI asked to argue against the trade). For: {adv.case_for} "
+                     f"Against: {adv.case_against} Verdict: {adv.verdict}.")
     if adv.verdict != "proceed":
-        _reject(tid, r, ticker, "advocate", f"devil's advocate rejected it. {advocate_note}", **common)
+        _reject(tid, r, ticker, "advocate", f"the case against was as strong as the case for. Against: "
+                f"{adv.case_against}", **common)
         return "rejected"
     reason = (f"Bought {ticker} ({out.company}) because {out.event_summary} "
               f"[{r['source_name']}, {fmt_et(parse_iso(r['published_at']))}]: \"{out.quote.strip()}\" "

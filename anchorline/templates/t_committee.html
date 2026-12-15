@@ -57,7 +57,7 @@
   {% if g.emails %}<table class="t"><thead><tr><th>Received (ET)</th><th>Sender</th><th>Subject</th><th>Authentication</th><th>Handled as</th><th>Parsed instruction</th><th>Confirmation</th></tr></thead><tbody>
   {% for e in g.emails %}<tr>
     <td class="mono mute" style="white-space:nowrap">{{ e.received_at|dhm }}</td><td class="mono" style="font-size:12px">{{ e.from_addr }}</td><td>{{ e.subject }}{% if e.body_excerpt %}<div class="sub">{{ e.body_excerpt|truncate(110) }}</div>{% endif %}</td>
-    <td>{% if e.authenticated %}<span class="chip ok">verified</span>{% elif e.authenticated is none %}<span class="chip pend">error</span>{% else %}<span class="chip rej">rejected</span>{% endif %}<div class="sub mono" style="font-size:10.5px">{{ e.auth_detail|truncate(90) }}</div></td>
+    <td>{% if e.authenticated %}<span class="chip ok">verified</span>{% elif e.authenticated is none %}<span class="chip pend">error</span>{% else %}<span class="chip rej">rejected</span>{% endif %}<div class="sub mono" style="font-size:10.5px">{{ (e.auth_detail or '')|truncate(90) }}</div></td>
     <td><span class="chip {{ 'gold' if e.intent == 'CONDITION_CHANGE' else 'info' if e.intent == 'QUESTION' else '' }}">{{ (e.intent or '')|replace('_',' ')|lower }}</span></td>
     <td style="font-size:12px">{% if e.action.applied %}<div><span class="pos">applied</span>&nbsp; {% for k, vv in e.action.applied.items() %}<span class="mono">{{ labels.get(k,k) }} = {{ vv }}</span>{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
       {% if e.action.declined %}<div><span class="neg">declined</span>&nbsp; {% for k, vv in e.action.declined.items() %}<span class="mono">{{ labels.get(k,k) }}</span> ({{ vv }}){% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}

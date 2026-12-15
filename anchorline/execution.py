@@ -173,6 +173,9 @@ def reconcile(alp: Alpaca) -> dict:
             entry_day = entry_at.astimezone(ET).date()
             sess = sessions_around(alp, entry_day)
             deadline = min(nth_session(sess, entry_day, cond.max_hold_sessions), s.pilot_end)
+            if t.get("qty") and int(filled) < int(t["qty"]):
+                db.log_event("info", "partial_fill", f"{t['ticker']}: bought {int(filled)} of {int(t['qty'])} shares; "
+                             "the rest was cancelled rather than paying a higher price")
             db.update_trade(t["id"], status="open", entry_order_id=o["id"], qty=int(filled),
                             entry_fill_px=float(o["filled_avg_price"]), entry_filled_at=iso(entry_at),
                             exit_deadline=deadline.isoformat())

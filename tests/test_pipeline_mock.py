@@ -257,7 +257,7 @@ def test_devils_advocate_can_stop_a_trade(env, monkeypatch):
     judge.analyse_candidates(env, time.time() + 100)
     t = db.rows(db.trades.select())[0]
     assert t["status"] == "rejected" and t["stage"] == "advocate"
-    assert "devil's advocate rejected it" in t["reject_reason"]
+    assert "the case against was as strong as the case for" in t["reject_reason"]
 
 
 def test_proposal_carries_theme_and_advocate_case(env):
@@ -266,7 +266,7 @@ def test_proposal_carries_theme_and_advocate_case(env):
     t = db.rows(db.trades.select())[0]
     assert t["status"] == "proposed"
     assert "Weekly theme: Guidance raises in aerospace (on the watchlist; bar 65)" in t["reason_text"]
-    assert "Devil's advocate FOR:" in t["reason_text"] and "Verdict: proceed" in t["reason_text"]
+    assert "Second check (an AI asked to argue against the trade). For:" in t["reason_text"] and "Verdict: proceed" in t["reason_text"]
 
 
 def test_watchlist_cleaning_and_week_key():
@@ -316,3 +316,12 @@ def test_watchdog_emails_once_an_hour_when_a_job_goes_quiet(env, monkeypatch):
     assert watchdog.check_jobs()["alerted"] is False and len(sent) == 1  # quiet for the rest of the hour
     db.kv_set("heartbeat:think", iso(now_utc()))
     assert watchdog.check_jobs() == {"stale": {}, "alerted": False}
+
+
+def test_repeat_story_about_the_same_company_is_skipped(env):
+    _candidate("alp:20", "https://example.com/g", "h20")
+    judge.analyse_candidates(env, time.time() + 100)
+    _candidate("alp:21", "https://example.com/h", "h21")  # same company, another outlet
+    judge.analyse_candidates(env, time.time() + 100)
+    rows = sorted(db.rows(db.trades.select()), key=lambda r: r["created_at"])
+    assert len(rows) == 2 and "repeat story" in (rows[1]["reject_reason"] or "")

@@ -57,6 +57,7 @@ class Conditions(BaseModel):
     daily_loss_halt_pct: float = 3.0
     total_loss_flatten_pct: float = 6.0
     size_multiplier: float = 1.0
+    target_trades: int = 20                # committee: completed round trips needed to judge the pilot
     paused: bool = False
     flatten_now: bool = False
     report_time_et: str = "08:30"
@@ -88,6 +89,7 @@ DESCRIPTIONS = {
     "daily_loss_halt_pct": "stop new entries for the day after this % daily loss (0.5 to 5)",
     "total_loss_flatten_pct": "sell everything and halt after this % loss since pilot start (1 to 10)",
     "size_multiplier": "scale all new position sizes (0.25 to 1.5)",
+    "target_trades": "completed trades (buy and sell) the committee needs by the end of the pilot (1 to 60)",
     "paused": "true = no new entries (exits still run); false = resume",
     "flatten_now": "true = sell all positions now",
     "report_time_et": "daily report time, HH:MM US Eastern (must be before 09:30)",
@@ -129,6 +131,9 @@ def validate_value(key: str, value: Any, cond: Conditions, authorized_domain: st
         if key == "max_open_positions":
             v = int(value)
             return (1 <= v <= 20, v, "must be between 1 and 20")
+        if key == "target_trades":
+            v = int(value)
+            return (1 <= v <= 60, v, "must be between 1 and 60")
         if key == "max_new_trades_per_day":
             v = int(value)
             return (0 <= v <= 15, v, "must be between 0 and 15")
@@ -227,6 +232,10 @@ def apply_diff(cond: Conditions, diff: dict[str, Any], authorized_domain: str) -
                 applied[key] = v
         else:
             declined[key] = reason
+    # "sell everything" means stay out: buying stays paused until an explicit resume email
+    if applied.get("flatten_now") is True and not data["paused"]:
+        data["paused"] = True
+        applied["paused"] = True
     # keep the entry size consistent with a tightened cap
     if data["max_entry_pct"] > data["max_position_pct"] - 0.5:
         data["max_entry_pct"] = max(0.5, data["max_position_pct"] - 0.5)
@@ -236,6 +245,48 @@ def apply_diff(cond: Conditions, diff: dict[str, Any], authorized_domain: str) -
         data["entry_cutoff_et"] = cond.entry_cutoff_et
         applied.pop("entry_cutoff_et", None)
     return Conditions(**data), applied, declined
+
+
+# Which direction makes each setting SAFER. Anything not listed (report time, recipients, take-profit, trade
+# target, extra AI rules) is never treated as safer: it always waits for Karthik's confirmation.
+_SAFER_IF_LOWER = {"max_position_pct", "max_entry_pct", "max_hold_sessions", "max_open_positions",
+                   "max_new_trades_per_day", "stop_loss_pct", "max_move_pct", "daily_loss_halt_pct",
+                   "total_loss_flatten_pct", "size_multiplier"}
+_SAFER_IF_HIGHER = {"min_cash_pct", "min_score", "min_price", "min_avg_dollar_volume", "min_move_pct"}
+_SAFER_IF_LATER = {"entry_start_et"}
+_SAFER_IF_EARLIER = {"entry_cutoff_et", "last_day_entry_cutoff_et"}
+
+
+def is_safer(key: str, old: Any, new: Any) -> bool:
+    """True only if changing key from old to new can only reduce risk."""
+    if key in _SAFER_IF_LOWER:
+        return float(new) < float(old)
+    if key in _SAFER_IF_HIGHER:
+        return float(new) > float(old)
+    if key in _SAFER_IF_LATER:
+        return _minutes(new) > _minutes(old)
+    if key in _SAFER_IF_EARLIER:
+        return _minutes(new) < _minutes(old)
+    if key in ("paused", "flatten_now"):
+        return new is True and old is False
+    if key in ("blocked_tickers", "blocked_sectors"):
+        return set(new) > set(old)
+    if key == "allowed_event_types":
+        return set(new) < set(old)
+    return False
+
+
+def split_safer(cond: Conditions, diff: dict[str, Any], authorized_domain: str) -> tuple[dict, dict]:
+    """Split a requested change into (safer part, everything else). Invalid values go to 'everything else',
+    where apply_diff will decline them with a reason."""
+    safe, rest = {}, {}
+    for key, value in diff.items():
+        ok, v, _ = validate_value(key, value, cond, authorized_domain)
+        try:
+            (safe if ok and is_safer(key, getattr(cond, key, None), v) else rest)[key] = value
+        except (TypeError, ValueError):
+            rest[key] = value
+    return safe, rest
 
 
 # ---------- storage ----------
@@ -267,8 +318,9 @@ def history() -> list[dict]:
     return out
 
 
-def schema_for_prompt() -> str:
-    c = Conditions()
-    lines = [f"- {k} (current default {getattr(c, k)!r}): {d}" for k, d in DESCRIPTIONS.items()]
+def schema_for_prompt(cond: Conditions | None = None) -> str:
+    c = cond or Conditions()
+    lines = [f"- {k} (current value {getattr(c, k)!r}; pilot default {getattr(Conditions(), k)!r}): {d}"
+             for k, d in DESCRIPTIONS.items()]
     lines.append("- free_text_rules: any other instruction that cannot be expressed with the keys above, as a short rule")
     return "\n".join(lines)

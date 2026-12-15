@@ -81,6 +81,8 @@ def check_entry(p: Proposal, book: Book, cond: Conditions, now: datetime,
     reasons: list[str] = []
     if cond.paused:
         reasons.append("pilot paused by instruction")
+    if cond.flatten_now:
+        reasons.append("sell-everything instruction in progress")
     if not in_entry_window(now, cond, is_last_day):
         reasons.append("outside the entry window")
     if daily_pnl_pct(book) <= -cond.daily_loss_halt_pct:

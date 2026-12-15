@@ -14,7 +14,7 @@ from sqlalchemy import select
 from . import conditions as cmod
 from . import db, learning, mailer
 from .settings import settings
-from .timeutil import ET, IST, fmt_both, fmt_et, iso, now_et, now_utc, parse_iso
+from .timeutil import ET, IST, fmt_both, fmt_et, iso, now_et, now_utc, parse_iso, weekday_sessions
 
 TARGET_TRADES = 20
 
@@ -50,6 +50,63 @@ def _trade_view(t: dict) -> dict:
     v["exit_at_txt"] = fmt_et(parse_iso(t.get("exit_filled_at")))
     v["published_txt"] = fmt_et(parse_iso(t.get("published_at")))
     return v
+
+
+STAGE_WORDS = {
+    "score": "scored below the quality bar",
+    "advocate": "stopped by the second AI check, which argues against every trade",
+    "verify": "failed verification (quote, ticker or link could not be confirmed)",
+    "precheck": "failed market checks (already moved too much, too small, illiquid, blocked or a repeat story)",
+    "risk": "blocked by the portfolio limits (cash floor, position cap, daily limits)",
+    "broker": "refused by the broker",
+}
+
+
+def _plain_reason(t: dict) -> str:
+    r = (t.get("reject_reason") or t.get("status") or "").strip()
+    if t.get("stage") == "score" and t.get("score_total") is not None:
+        return r.replace("score ", "scored ", 1).replace(" below minimum ", ", needed ", 1)
+    if t.get("stage") == "advocate" and "Against:" in r:
+        return "a second AI check argued against it: " + r.split("Against:", 1)[1].strip()
+    return r
+
+
+def _count_by_stage(rows: list[dict]) -> dict:
+    out: dict = defaultdict(int)
+    for t in rows:
+        out[t.get("stage") or "other"] += 1
+    return dict(out)
+
+
+def pace_lines(p: dict, final: bool = False) -> list[str]:
+    """The 20-trade target: where we are, what is needed, and, if short, why (quality, not neglect)."""
+    done, target, open_n, left = p["completed"], p["target"], p["open"], p["sessions_left"]
+    rej = p.get("rejected_by_stage") or {}
+    total_rej = sum(rej.values())
+    why = [f"    - {n} {STAGE_WORDS.get(k, k)}" for k, n in sorted(rej.items(), key=lambda kv: -kv[1])]
+    L = []
+    if done >= target:
+        return [f"  Trade target met: {done}/{target} completed."]
+    if final:
+        L.append(f"  Trade target missed: {done}/{target} completed. The committee said a trade without a good reason "
+                 "is worse than no trade, so the system did not lower its bar to reach the number.")
+        if total_rej:
+            L.append(f"  {total_rej} news events were looked at closely and not traded:")
+            L += why
+        return L
+    still = max(0, target - done - open_n)
+    per_day = -(-still // left) if left else still
+    L.append(f"  Trade target: {done}/{target} completed, {open_n} open (will complete). "
+             f"{left} session{'s' if left != 1 else ''} left including today.")
+    if still == 0:
+        L.append("  On pace: the open positions are enough to reach the target.")
+    else:
+        L.append(f"  Need about {per_day} new trade{'s' if per_day != 1 else ''} a day to reach {target}. "
+                 "The quality bar stays where it is unless you change it by email.")
+        if total_rej:
+            L.append(f"  Why fewer trades so far ({total_rej} events passed on):")
+            L += why[:4]
+    return L
 
 
 def gather(since_hours: float = 24.0, since_iso: str | None = None) -> dict:
@@ -123,11 +180,13 @@ def gather(since_hours: float = 24.0, since_iso: str | None = None) -> dict:
     breaches = db.rows(select(db.events).where(db.events.c.level == "breach").order_by(db.events.c.at))
     pilot = {
         "start": s.pilot_start.isoformat(), "end": s.pilot_end.isoformat(), "start_equity": s.pilot_start_equity,
-        "completed": len(closed_all), "target": TARGET_TRADES, "open": len(open_), "pending": len(submitted),
+        "completed": len(closed_all), "target": cond.target_trades, "open": len(open_), "pending": len(submitted),
         "hit_rate": (len(wins) / len(closed_all) * 100) if closed_all else None,
         "realized_pnl": sum(t.get("pnl_usd") or 0 for t in closed_all),
         "spy_ret_pct": spy_ret, "excess_ret_pct": (account["pilot_ret_pct"] - spy_ret) if spy_ret is not None else None,
         "max_drawdown_pct": mdd, "breaches": len(breaches),
+        "sessions_left": len([d for d in weekday_sessions(now_et().date(), s.pilot_end)]),
+        "rejected_by_stage": _count_by_stage([t for t in trades if t["status"] == "rejected"]),
         "best": max(closed_all, key=lambda t: t.get("pnl_usd") or 0) if closed_all else None,
         "worst": min(closed_all, key=lambda t: t.get("pnl_usd") or 0) if closed_all else None,
     }
@@ -184,9 +243,9 @@ def build_report(kind: str) -> tuple[str, str]:
              f"difference {_pct(p['excess_ret_pct'])})")
     L.append(f"  Last session {_money(a['day_pnl'])} · cash {a['cash_pct']:.1f}% · max drawdown {p['max_drawdown_pct']:.2f}% · "
              f"rule breaches {p['breaches']}")
-    pace = f"{p['completed']}/{p['target']} completed trades"
     hit = "—" if p["hit_rate"] is None else "{:.0f}%".format(p["hit_rate"])
-    L.append(f"  {pace}; {p['open']} open; hit rate (beat SPY) {hit}")
+    L.append(f"  {p['completed']}/{p['target']} completed trades; {p['open']} open; hit rate (beat SPY) {hit}")
+    L += pace_lines(p, final=(kind == "final"))
     L.append("")
     L.append("BOUGHT SINCE LAST REPORT")
     if g["opened_since"]:
@@ -198,12 +257,20 @@ def build_report(kind: str) -> tuple[str, str]:
                 L.append(f"    Permanent copy of the news: {t['archive_url']}")
     else:
         L.append("  Nothing bought.")
+    for e in [e for e in g["events"] if e["kind"] == "partial_fill"]:
+        L.append(f"  Note: {e['message']}")
+    if g["submitted"]:
+        L.append("  Orders placed but not filled yet: " + ", ".join(
+            f"{t['ticker']} ({t['qty']} sh)" for t in g["submitted"]))
     L.append("")
     L.append("SOLD SINCE LAST REPORT (what happened to earlier trades)")
     if g["closed_since"]:
         for t in g["closed_since"]:
             L.append(f"  • {t['ticker']} — {t['exit_reason']}: {_money(t['entry_fill_px'])} → {_money(t['exit_fill_px'])} "
                      f"= {_money(t['pnl_usd'])} ({_pct(t['ret_pct'])}; vs SPY {_pct(t['abnormal_ret_pct'])})")
+            if "stop" in (t.get("exit_reason") or "") and (t.get("ret_pct") or 0) < -(cond.stop_loss_pct + 1):
+                L.append(f"    The price opened below the {cond.stop_loss_pct:g}% stop, so it sold at the first available "
+                         "price and the loss was larger than the stop.")
     else:
         L.append("  Nothing sold.")
     L.append("")
@@ -212,8 +279,11 @@ def build_report(kind: str) -> tuple[str, str]:
         for t in g["open"]:
             L.append(f"  • {t['ticker']} {_pct(t.get('unrealized_pct'))} ({t.get('weight_pct', 0):.1f}% of portfolio); "
                      f"bought on {t['source_name']} news; sell by {t['exit_deadline']}")
+            if t.get("exit_deadline") and t["exit_deadline"] < today.isoformat():
+                L.append("    PAST ITS SELL-BY DATE: the sell order has not filled (trading in the stock may be halted). "
+                         "The system keeps retrying every few minutes.")
     else:
-        L.append("  No open positions.")
+        L.append("  No open positions." + (" The pilot ended fully in cash." if kind == "final" else ""))
     if not g["opened_since"]:
         L.append("")
         L.append("WHY NO TRADE" if kind != "start" else "WATCHLIST")
@@ -221,8 +291,18 @@ def build_report(kind: str) -> tuple[str, str]:
         L.append(f"  News screened: {sum(nc.values())} items; {nc.get('candidate', 0) + nc.get('analysed', 0)} passed "
                  f"the first screen; none met every rule and the {cond.min_score}/100 bar."
                  if kind != "start" else f"  {len(g['waiting'])} proposal(s) queued for the open.")
-        for t in g["rejected"][:5]:
-            L.append(f"  • {t['ticker']}: {t['reject_reason']}" + (f" (score {t['score_total']})" if t.get("score_total") else ""))
+    passed = [t for t in g["rejected"] if t["status"] == "rejected"]
+    if passed:
+        L.append("")
+        L.append(f"NEWS LOOKED AT AND NOT TRADED SINCE LAST REPORT ({len(passed)})")
+        for t in passed[:20]:
+            head = (t.get("headline") or "").strip()
+            L.append(f"  • {t['ticker']}" + (f" — \"{head[:90]}\"" if head else ""))
+            L.append(f"    Why not: {_plain_reason(t)[:300]}")
+            if t.get("source_url"):
+                L.append(f"    News: {t['source_url']}")
+        if len(passed) > 20:
+            L.append(f"  …and {len(passed) - 20} more on the dashboard (Karthik view).")
     L.append("")
     L.append(f"CONDITIONS IN FORCE (version {g['cond_version']})")
     L.append(f"  Max {cond.max_position_pct:g}% per stock (new positions ≤{cond.max_entry_pct:g}%), cash ≥{cond.min_cash_pct:g}%, "
@@ -239,7 +319,15 @@ def build_report(kind: str) -> tuple[str, str]:
             L.append(f"  • {e['from_addr']}: \"{e['subject']}\" → {e['intent']}"
                      + (f"; applied {act.get('applied')}" if act.get("applied") else "")
                      + (f"; declined {list(act.get('declined', {}))}" if act.get("declined") else "")
-                     + ("; ignored (sender not verified)" if e["intent"] == "UNTRUSTED" else ""))
+                     + ("; ignored (sender not verified)" if e["intent"] == "UNTRUSTED" else "")
+                     + (f"; from {act.get('sender_role')}" if act.get("sender_role") not in (None, "karthik") else "")
+                     + ("; HELD, waiting for your confirmation" if act.get("held") else ""))
+    asks = [e for e in g["events"] if e["kind"] == "for_karthik"]
+    if asks:
+        L.append("")
+        L.append("REQUESTS FOR YOU (from others, or waiting for your confirmation)")
+        for e in asks:
+            L.append(f"  • {e['message']}")
     ups = [u for u in g["trust_updates"] if (u.get("created_at") or "") >= g["since"]]
     if ups:
         L.append("")
@@ -258,7 +346,7 @@ def build_report(kind: str) -> tuple[str, str]:
             if why:
                 L.append(f"    - {t}: {why}")
     else:
-        L.append("  No theme set yet, so no entries are allowed (fail closed).")
+        L.append("  No theme set yet, so every idea needs a score 10 points above the usual bar.")
     if today.weekday() == 4 or kind == "final":
         L.append("")
         L.append("WEEKLY SOURCE SCORECARD (trust moves after each closed trade)")
@@ -268,6 +356,9 @@ def build_report(kind: str) -> tuple[str, str]:
     total = sum(c["total_usd"] for c in costs)
     L.append(f"RUNNING COST  latest day {_money(yday['total_usd'] if yday else 0)} ({yday['calls'] if yday else 0} AI calls); "
              f"to date {_money(total)}")
+    for e in [e for e in g["events"] if e["kind"] == "llm_budget"]:
+        L.append(f"  AI budget reached at {fmt_et(parse_iso(e['at']))}: new analysis paused for the day; "
+                 "sells and reports continued.")
     warn = [e for e in g["events"] if e["level"] in ("breach", "error")]
     if warn:
         L.append("")

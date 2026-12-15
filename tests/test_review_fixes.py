@@ -1,0 +1,179 @@
+"""Fixes from the repo review: sell-everything pauses buying, trade-target pace, unauthorised-sender replies."""
+from anchorline.conditions import Conditions, apply_diff, schema_for_prompt
+from anchorline.mailer import should_reply_unauthorised
+from anchorline.report import pace_lines
+
+DOM = "pg27.mesaschool.co"
+AUTH = ["squad_1@pg27.mesaschool.co"]
+PASS = ["mx.google.com; dkim=pass header.i=@outsider.com; spf=pass smtp.mailfrom=bob@outsider.com; "
+        "dmarc=pass header.from=outsider.com"]
+
+
+def test_sell_everything_also_pauses_buying():
+    new, applied, _ = apply_diff(Conditions(), {"flatten_now": True}, DOM)
+    assert new.flatten_now and new.paused and applied["paused"] is True
+
+
+def test_resume_after_sell_everything_is_explicit():
+    paused, _, _ = apply_diff(Conditions(), {"flatten_now": True}, DOM)
+    new, applied, _ = apply_diff(paused, {"paused": False}, DOM)
+    assert new.paused is False
+
+
+def test_target_trades_changeable_within_bounds():
+    new, applied, declined = apply_diff(Conditions(), {"target_trades": 30}, DOM)
+    assert new.target_trades == 30
+    _, _, declined = apply_diff(Conditions(), {"target_trades": 500}, DOM)
+    assert "target_trades" in declined
+
+
+def test_schema_shows_current_values():
+    s = schema_for_prompt(Conditions(max_position_pct=5))
+    assert "max_position_pct (current value 5.0; pilot default 10.0)" in s
+
+
+def _p(**kw):
+    base = dict(completed=6, target=20, open=2, sessions_left=3,
+                rejected_by_stage={"score": 9, "advocate": 4, "precheck": 2})
+    base.update(kw)
+    return base
+
+
+def test_pace_line_says_what_is_needed_and_why_behind():
+    text = "\n".join(pace_lines(_p()))
+    assert "6/20 completed" in text and "about 4 new trades a day" in text
+    assert "scored below the quality bar" in text
+
+
+def test_final_shortfall_explains_quality():
+    text = "\n".join(pace_lines(_p(completed=18, open=0, sessions_left=0), final=True))
+    assert "missed: 18/20" in text and "worse than no trade" in text and "second AI check" in text
+
+
+def test_target_met():
+    assert "met" in pace_lines(_p(completed=21))[0]
+
+
+def test_reply_to_real_outsider():
+    assert should_reply_unauthorised({"from_addr": "bob@outsider.com", "auth_results": PASS}, AUTH)
+
+
+def test_no_reply_to_spoof_or_automated_or_noreply():
+    spoof = {"from_addr": "bob@outsider.com", "auth_results": ["mx.google.com; dkim=fail; spf=fail; dmarc=fail"]}
+    assert not should_reply_unauthorised(spoof, AUTH)
+    assert not should_reply_unauthorised({"from_addr": "bob@outsider.com", "auth_results": PASS, "automated": True}, AUTH)
+    assert not should_reply_unauthorised({"from_addr": "noreply@outsider.com", "auth_results": PASS}, AUTH)
+    # a forged copy of Karthik's own address never gets a reply (it would land in the real inbox)
+    assert not should_reply_unauthorised({"from_addr": AUTH[0], "auth_results": []}, AUTH)
+
+
+# ---- who may do what (RACI): only Karthik changes; others get information; unclear -> ask
+from datetime import timedelta  # noqa: E402
+
+from anchorline import db  # noqa: E402
+from anchorline.inbox import decide_route  # noqa: E402
+from anchorline.prompts import EmailOut  # noqa: E402
+from anchorline.timeutil import iso, now_utc  # noqa: E402
+
+
+def _out(intent="CONDITION_CHANGE", role="karthik", fam="", asked="", fwd=False, conf=False):
+    return EmailOut(intent=intent, changes=[], free_text_rule="", interpretation="x", ambiguous=False, question="",
+                    sender_role=role, family_id=fam, asked_family_id=asked, forwarded=fwd, confirms_pending=conf)
+
+
+def test_only_signed_karthik_changes_apply():
+    assert decide_route(_out(role="karthik"), False) == "apply"
+    assert decide_route(_out(role="anand"), False) == "decline_not_karthik"
+    assert decide_route(_out(role="family", fam="07"), False) == "decline_not_karthik"
+
+
+def test_unsigned_or_forwarded_change_is_held_and_asked():
+    assert decide_route(_out(role="unknown"), False) == "ask_who"
+    assert decide_route(_out(role="karthik", fwd=True), False) == "ask_who"
+
+
+def test_karthik_confirmation_applies_the_held_request_only_if_one_is_held():
+    assert decide_route(_out(intent="OTHER", conf=True), True) == "apply_pending"
+    assert decide_route(_out(intent="OTHER", conf=True), False) == "ack"
+    assert decide_route(_out(intent="OTHER", role="family", fam="07", conf=True), True) == "ack"
+
+
+def test_questions_are_scoped_to_what_the_person_may_see():
+    assert decide_route(_out("QUESTION", "family", "07"), False) == "answer_family"
+    assert decide_route(_out("QUESTION", "family", "07", asked="03"), False) == "decline_other_family"
+    assert decide_route(_out("QUESTION", "family", ""), False) == "ask_which_family"
+    assert decide_route(_out("QUESTION", "anand"), False) == "answer_owner"
+    assert decide_route(_out("QUESTION", "unknown"), False) == "answer_owner"
+    assert decide_route(_out("QUESTION", "karthik"), False) == "answer_full"
+
+
+def test_stale_email_claim_is_released_fresh_one_is_not():
+    from anchorline.settings import reload
+    reload()
+    db.use_engine("sqlite:///:memory:")
+    db.try_insert(db.locks, {"name": "email:old", "created_at": iso(now_utc() - timedelta(minutes=15))})
+    db.try_insert(db.locks, {"name": "email:new", "created_at": iso(now_utc())})
+    assert db.release_if_stale("email:old", 600) and db.claim("email:old")
+    assert not db.release_if_stale("email:new", 600)
+
+
+def _mail_env(monkeypatch, outs):
+    from anchorline import conditions as cmod, inbox, mailer
+    from anchorline.prompts import ChangeItem
+    from anchorline.settings import reload
+    reload()
+    db.use_engine("sqlite:///:memory:")
+    cmod.current()
+    sent = []
+    monkeypatch.setattr(mailer, "authenticate", lambda *a: (True, "authenticated (dkim)"))
+    monkeypatch.setattr(mailer, "send", lambda to, subj, text, **k: sent.append(text) or "id")
+    queue = list(outs)
+    monkeypatch.setattr(inbox, "classify", lambda *a, **k: queue.pop(0))
+    for o in outs:
+        if o.intent == "CONDITION_CHANGE" and not o.changes:
+            o.changes = [ChangeItem(key="min_cash_pct", value_json="30")]
+    return inbox, cmod, sent
+
+
+def _mail(i):
+    return {"id": f"<m{i}>", "from_addr": "squad_1@pg27.mesaschool.co", "auth_results": [], "subject": f"s{i}",
+            "body": "Keep 30% cash.", "received_at": iso(now_utc()), "references": ""}
+
+
+def test_family_change_is_not_applied_and_karthik_is_told(monkeypatch):
+    inbox, cmod, sent = _mail_env(monkeypatch, [_out(role="family", fam="07")])
+    res = inbox.handle(_mail(1))
+    assert cmod.current()[1].min_cash_pct == 10 and "only the investment head" in sent[0]
+    assert any(e["kind"] == "for_karthik" for e in db.rows(db.events.select()))
+    assert res["action"]["route"] == "decline_not_karthik"
+
+
+def test_unsigned_safer_change_applies_at_once(monkeypatch):
+    inbox, cmod, sent = _mail_env(monkeypatch, [_out(role="unknown")])  # keep 30% cash: safer
+    inbox.handle(_mail(1))
+    assert cmod.current()[1].min_cash_pct == 30
+    assert "APPLIED NOW" in sent[0] and "NOT APPLIED YET" not in sent[0]
+    assert db.kv_get(inbox.PENDING_KEY) is None
+
+
+def test_unsigned_looser_change_is_held_then_applied_on_karthiks_confirmation(monkeypatch):
+    from anchorline.prompts import ChangeItem
+    looser = [ChangeItem(key="min_score", value_json="55"), ChangeItem(key="min_cash_pct", value_json="30")]
+    held, again = _out(role="unknown"), _out(role="unknown")
+    held.changes, again.changes = list(looser), list(looser)
+    inbox, cmod, sent = _mail_env(monkeypatch, [held, _out(intent="OTHER", conf=True), again])
+    inbox.handle(_mail(1))
+    c = cmod.current()[1]
+    assert c.min_cash_pct == 30 and c.min_score == 65  # safer half now, looser half waits
+    assert "APPLIED NOW" in sent[0] and "NOT APPLIED YET" in sent[0]
+    inbox.handle(_mail(2))
+    assert cmod.current()[1].min_score == 55 and db.kv_get(inbox.PENDING_KEY) is None
+
+
+def test_safer_split():
+    from anchorline.conditions import split_safer
+    c = Conditions()
+    safe, rest = split_safer(c, {"max_position_pct": 5, "min_score": 55, "paused": True, "blocked_tickers": ["TSLA"],
+                                 "report_time_et": "07:00", "target_trades": 30, "max_hold_sessions": 5}, DOM)
+    assert set(safe) == {"max_position_pct", "paused", "blocked_tickers"}
+    assert set(rest) == {"min_score", "report_time_et", "target_trades", "max_hold_sessions"}

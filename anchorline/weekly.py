@@ -1,7 +1,7 @@
 """Weekly theme and watchlist, and the weekly source scorecard.
 
 Once a week (first think tick of an ISO week) the strong model picks one theme and up to 10 tickers it
-affects. From then on, entries are allowed only for tickers on that watchlist. The theme is stored in the
+affects. From then on, tickers on the watchlist need the normal score and all others need 10 points more. The theme is stored in the
 kv table under "theme:<ISO week>", so no schema change is needed.
 """
 from __future__ import annotations
@@ -47,7 +47,7 @@ def current_theme() -> dict | None:
 
 
 def watchlist_now() -> set[str] | None:
-    """This week's allowed tickers, or None when no theme exists yet (entries then fail closed)."""
+    """This week's allowed tickers, or None when no theme exists yet (every idea then needs the higher score)."""
     t = current_theme()
     return None if t is None else set(t["watchlist"])
 
