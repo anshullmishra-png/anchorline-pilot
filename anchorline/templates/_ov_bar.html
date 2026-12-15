@@ -1,0 +1,36 @@
+<header class="bar"><div class="wrap">
+  <a class="logo" href="{{ link('/karthik') }}" aria-label="Anchorline overview">
+    <svg viewBox="0 0 26 26" fill="none" stroke="#FFC23D" stroke-width="2.2" stroke-linecap="round"><circle cx="13" cy="6" r="2.6"/><path d="M13 8.6V22M7 13h12M4.5 16.5c1.2 3.6 4.6 5.5 8.5 5.5s7.3-1.9 8.5-5.5"/></svg>
+    Anchorline</a>
+{% if view == "karthik" %}
+  <nav class="menu" aria-label="Main">
+    <a class="on" href="{{ link('/karthik') }}" aria-current="page">Overview</a>
+    <a href="{{ link('/karthik/desk', w='pilot') }}">Trade ideas</a>
+    <a href="{{ link('/karthik/portfolio') }}">Holdings</a>
+    <a href="{{ link('/karthik/performance') }}">Results</a>
+    <a href="{{ link('/karthik/risk') }}">Rules</a>
+    <a href="{{ link('/karthik/intel') }}">News</a>
+    <a href="{{ link('/karthik/committee') }}">Emails</a>
+    <a href="{{ link('/karthik/audit') }}">Log</a>
+    <a href="{{ link('/karthik/system') }}">System</a>
+  </nav>
+  <div class="tools">
+    <button type="button" class="tour-btn" onclick="alTour()">Guide</button>
+    <details class="vsw"><summary>Switch view</summary><div class="vsw-m" role="menu">
+      <a href="{{ link('/karthik') }}" class="on" role="menuitem"><b>Investment head</b><span>Full picture: every trade, reason and cost</span></a>
+      <a href="{{ link('/owner') }}" role="menuitem"><b>Owner summary</b><span>How the portfolio is doing overall</span></a>
+      <a href="{{ link('/family/07') }}" role="menuitem"><b>Family view</b><span>One family's share, in plain words</span></a></div></details>
+    <div class="mkt"><span class="dot {{ 'on' if clock.is_open }}"></span><span class="t">US market {{ 'open' if clock.is_open else 'closed' }}</span></div>
+  </div>
+{% else %}
+  <nav class="tabs" aria-label="Views">
+    <a href="{{ link('/karthik') }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Main dashboard</a>
+    <a href="{{ link('/owner') }}" class="{{ 'on' if view == 'owner' }}"{% if view == 'owner' %} aria-current="page"{% endif %}>Owner summary</a>
+    <a href="{{ link('/family/07') }}" class="{{ 'on' if view == 'family' }}"{% if view == 'family' %} aria-current="page"{% endif %}>Family view</a>
+  </nav>
+  <div class="tools">
+    <button type="button" class="tour-btn" onclick="alTour()">Guide</button>
+    <div class="mkt"><span class="dot {{ 'on' if clock.is_open }}"></span><span class="t">US market {{ 'open' if clock.is_open else 'closed' }}</span></div>
+  </div>
+{% endif %}
+</div></header>

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#0B1F3A">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Anchorline Capital{% endblock %} · Anchorline Capital</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+{% include "_t_css.html" %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+</head>
+{% set a = g.account %}{% set p = g.pilot %}{% set c = g.cond %}
+{% set worst = 'ok' %}{% for s in services %}{% if s.state == 'down' %}{% set worst = 'down' %}{% endif %}{% endfor %}
+{% set svc_down = services|selectattr('state','equalto','down')|list|length %}{% set svc_warn = services|selectattr('state','equalto','warn')|list|length %}
+<body data-live="{{ 1 if live_refresh else 0 }}">
+<div class="app" id="app">
+<header class="bar"><div class="wrap">
+  <a class="logo" href="{{ link('/karthik') }}" aria-label="Anchorline overview">
+    <svg viewBox="0 0 26 26" fill="none" stroke="#FFC23D" stroke-width="2.2" stroke-linecap="round"><circle cx="13" cy="6" r="2.6"/><path d="M13 8.6V22M7 13h12M4.5 16.5c1.2 3.6 4.6 5.5 8.5 5.5s7.3-1.9 8.5-5.5"/></svg>
+    Anchorline</a>
+  {% set menu = [('command','/karthik','Overview'),('desk','/karthik/desk','Trade ideas'),('portfolio','/karthik/portfolio','Holdings'),
+                 ('performance','/karthik/performance','Results'),('risk','/karthik/risk','Rules'),('intel','/karthik/intel','News'),
+                 ('committee','/karthik/committee','Emails'),('audit','/karthik/audit','Log'),('system','/karthik/system','System')] %}
+  <nav class="menu" aria-label="Main">{% for key, href, label in menu %}<a href="{{ link(href, w='pilot') if key == 'desk' else link(href) }}" class="{{ 'on' if page == key }}"{% if page == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+  <div class="tools">
+    <button type="button" class="tour-btn" onclick="alTour()">Guide</button>
+    <details class="vsw"><summary>Switch view</summary><div class="vsw-m" role="menu">
+      <a href="{{ link('/karthik') }}" class="on" role="menuitem"><b>Investment head</b><span>Full picture: every trade, reason and cost</span></a>
+      <a href="{{ link('/owner') }}" role="menuitem"><b>Owner summary</b><span>How the portfolio is doing overall</span></a>
+      <a href="{{ link('/family/07') }}" role="menuitem"><b>Family view</b><span>One family's share, in plain words</span></a></div></details>
+    {% if c.paused %}<span class="chip bad">Paused by committee</span>{% endif %}
+    <span class="mkt" id="mkt" data-open="{{ 1 if clock.is_open else 0 }}" data-next-open="{{ clock.next_open or '' }}" data-next-close="{{ clock.next_close or '' }}"><span class="dot {{ 'on' if clock.is_open }}"></span>US market {{ 'open' if clock.is_open else 'closed' }}</span>
+    <button class="iconbtn" onclick="toggleNotes(event)" aria-label="Notifications" title="What happened in the last 48 hours">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8M10 20a2 2 0 0 0 4 0"/></svg>
+      {% if notes %}<span class="badge" id="nbadge" data-latest="{{ notes[0].at }}">{{ notes|length }}</span>{% endif %}
+    </button>
+    <div class="drop" id="notes">
+      <div style="padding:14px 16px;border-bottom:1px solid var(--line2);font-weight:600">Last 48 hours</div>
+      {% for n in notes %}<div class="it"><span class="dot {{ {'exec':'ok','info':'idle','rej':'down','pend':'warn'}[n.cls] }}" style="margin-top:7px"></span>
+        <div><b>{{ n.title }}</b> <span class="mute" style="font-size:12px;float:right">{{ n.at|dhm }} ET</span><div class="ink2" style="font-size:13px">{{ n.body }}</div>
+        {% if n.id %}<a href="{{ link('/karthik/idea/' ~ n.id) }}" style="font-size:13px">Open trade</a>{% endif %}</div></div>
+      {% else %}<div class="empty"><b>Nothing to report</b>No trades, rule changes or failures in the last 48 hours.</div>{% endfor %}
+    </div>
+  </div>
+</div></header>
+<div class="main">
+  <main class="content" id="live">
+  {% block body %}{% endblock %}
+  </main>
+</div>
+</div>
+<div class="pop" id="pop"></div>
+{% include "_t_js.html" %}
+{% include "_tour.html" %}
+{% block scripts %}{% endblock %}
+</body>
+</html>

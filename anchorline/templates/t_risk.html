@@ -1,0 +1,103 @@
+{% extends "t_base.html" %}
+{% block title %}Risk & Compliance{% endblock %}
+{% block body %}
+{% set a = g.account %}{% set p = g.pilot %}{% set c = g.cond %}
+<div class="ph1">
+  <div><div class="eyebrow">Rules version {{ g.cond_version }}</div><h1>Safety rules</h1>
+    <div class="sub">The committee's control framework as code enforces it. Configured limits, live measurements and actual triggered events are shown separately.</div></div>
+  <div style="display:flex;gap:8px"><span class="chip {{ 'ok' if risk.kill == 'armed' else 'bad' }}" style="padding:4px 10px">KILL SWITCH · {{ risk.kill|upper }}</span><span class="chip {{ 'ok' if p.breaches == 0 else 'bad' }}" style="padding:4px 10px">{{ p.breaches }} BREACHES SINCE START</span></div>
+</div>
+
+<div class="panel" style="margin-bottom:14px">
+  <div class="hd"><h3>Rules in force</h3><div class="meta legend"><span><i style="background:var(--gold)"></i>configured limit</span><span><i style="background:var(--ink)"></i>current measurement</span></div></div>
+  <div class="rules">
+  {% for r in risk.rows %}
+    <div class="rule">
+      <div class="rt">{{ r.label }}<span class="chip {{ r.state }}">{{ {'ok':'within limit','warn':'near limit','bad':'breached'}[r.state] if r.measure is not none else 'enforced' }}</span></div>
+      <div class="rv"><span class="cur">{{ r.measure_txt }}</span><span class="lim">{{ r.limit_txt }}</span></div>
+      {% if r.key == 'max_pos' %}<div class="meter"><i class="{{ r.state if r.state != 'ok' }}" style="width:{{ [r.measure * 5, 100]|min }}%"></i><u style="left:{{ c.max_position_pct * 5 }}%"></u></div>
+      {% elif r.key == 'cash' %}<div class="meter"><i class="{{ r.state if r.state != 'ok' }}" style="width:{{ [r.measure, 100]|min }}%"></i><u style="left:{{ c.min_cash_pct }}%"></u></div>
+      {% elif r.key == 'daily' %}<div class="meter"><i class="{{ r.state if r.state != 'ok' }}" style="width:{{ ([-r.measure,0]|max) / 6 * 100 }}%"></i><u style="left:{{ c.daily_loss_halt_pct / 6 * 100 }}%"></u></div>
+      {% elif r.key == 'total' %}<div class="meter"><i class="{{ r.state if r.state != 'ok' }}" style="width:{{ ([-r.measure,0]|max) * 10 }}%"></i><u style="left:{{ c.total_loss_flatten_pct * 10 }}%"></u></div>{% endif %}
+      <div class="ex">{{ r.explain }}{% if r.rule %} <b class="goldc">{{ r.rule }}.</b>{% endif %}</div>
+    </div>
+  {% endfor %}
+  </div>
+</div>
+
+{% set risk_rej = g.trades|selectattr('stage','equalto','risk')|list %}
+{% set safety_exits = g.closed_all|selectattr('exit_reason','in',['stop_loss','kill_switch','flatten_instruction','time_limit','pilot_end','cap_guard'])|list %}
+<div class="grid g12" style="margin-bottom:14px">
+  <div class="c6 panel">
+    <div class="hd"><h3>Triggered safety mechanisms</h3><div class="meta">actual events, since start</div></div>
+    <div class="bd tight tw">
+      {% if risk_rej or safety_exits %}<table class="t"><thead><tr><th>When (ET)</th><th>Ticker</th><th>Mechanism</th><th>Detail</th></tr></thead><tbody>
+      {% for t in risk_rej|reverse %}<tr><td class="mono mute">{{ t.updated_at|dhm }}</td><td><a class="tick" href="{{ link('/karthik/idea/' ~ t.id) }}">{{ t.ticker }}</a></td><td><span class="chip pend">entry refused</span></td><td class="ink2">{{ t.reject_reason }}</td></tr>{% endfor %}
+      {% for t in safety_exits|reverse %}<tr><td class="mono mute">{{ t.exit_filled_at|dhm }}</td><td><a class="tick" href="{{ link('/karthik/idea/' ~ t.id) }}">{{ t.ticker }}</a></td><td><span class="chip {{ 'bad' if t.exit_reason in ('stop_loss','kill_switch') else 'info' }}">{{ t.exit_reason|replace('_',' ') }}</span></td><td class="ink2">sold at {{ t.exit_fill_px|money }} · {{ t.ret_pct|pct }}</td></tr>{% endfor %}
+      </tbody></table>
+      {% else %}<div class="empty"><b>No safety mechanism has fired</b>No entry has been refused by the risk engine and no position has been stopped out or force-sold.</div>{% endif %}
+    </div>
+  </div>
+  <div class="c6 panel">
+    <div class="hd"><h3>Historical breaches</h3><div class="meta">a breach means a limit was exceeded after the fact</div></div>
+    <div class="bd tight tw">
+      {% set br = g.events|selectattr('level','equalto','breach')|list %}
+      {% if br %}<table class="t"><thead><tr><th>When</th><th>Detail</th></tr></thead><tbody>{% for e in br %}<tr><td class="mono neg">{{ e.at|dhm }}</td><td>{{ e.message }}</td></tr>{% endfor %}</tbody></table>
+      {% else %}<div class="empty"><b class="pos">Zero breaches</b>Every order since the pilot started has respected every committee limit. Breaches would be logged here and would automatically halt new entries.</div>{% endif %}
+    </div>
+  </div>
+</div>
+
+{# ---- simulation-only scenario explorer ---- #}
+{% set sim_trades = [] %}{% for t in g.trades %}{% set _ = sim_trades.append({'tk': t.ticker, 'score': t.score_total, 'stage': t.stage, 'exec': (t.entry_filled_at is not none), 'closed': t.status == 'closed', 'pnl': t.pnl_usd or 0, 'size': t.size_pct or 0}) %}{% endfor %}
+{% set sim_curve = [] %}{% for s in g.curve %}{% set _ = sim_curve.append({'day': s.day, 'equity': s.equity}) %}{% endfor %}
+<script>window.SIM_T={{ sim_trades|tojson }};window.SIM_C={{ sim_curve|tojson }};</script>
+<div class="panel raised sim">
+  <div class="hd"><h3>Risk scenario simulator</h3><div class="meta">what-if on this pilot's own history</div></div>
+  <div class="bd">
+    <div class="banner" style="margin-bottom:12px">Simulation only. Nothing here changes the live rules or places orders. · Live rules change only by an approved committee email.</div>
+    <div class="grid g12">
+      <div class="c6">
+        <div class="row"><span>Minimum investment score</span><input type="range" id="s-score" min="50" max="95" step="1" value="{{ c.min_score }}"><b class="mono" id="v-score"></b></div>
+        <div class="row"><span>Minimum cash reserve</span><input type="range" id="s-cash" min="5" max="60" step="1" value="{{ c.min_cash_pct|int }}"><b class="mono" id="v-cash"></b></div>
+        <div class="row"><span>Position size multiplier</span><input type="range" id="s-size" min="0.25" max="1.5" step="0.05" value="{{ c.size_multiplier }}"><b class="mono" id="v-size"></b></div>
+        <div class="row"><span>Daily kill switch</span><input type="range" id="s-day" min="0.5" max="6" step="0.25" value="{{ c.daily_loss_halt_pct }}"><b class="mono" id="v-day"></b></div>
+        <div class="row" style="border-bottom:0"><span>Total kill switch</span><input type="range" id="s-tot" min="1" max="12" step="0.5" value="{{ c.total_loss_flatten_pct }}"><b class="mono" id="v-tot"></b></div>
+        <button class="iconbtn" style="margin-top:8px" onclick="simReset()">Reset to live conditions</button>
+      </div>
+      <div class="c6"><div id="sim-out" style="display:grid;gap:8px"></div>
+        <p class="note" style="margin-top:10px">Method: scores and fills are the system's real decisions. Excluded trades remove their realised P&amp;L; size changes scale realised P&amp;L proportionally; drawdown checks replay the daily closing snapshots. Ideas that were never bought have no return, so loosening a rule cannot show a hypothetical gain.</p></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(function(){
+  var T=window.SIM_T||[],C=window.SIM_C||[],start={{ p.start_equity }},live={score:{{ c.min_score }},cash:{{ c.min_cash_pct }},size:{{ c.size_multiplier }},day:{{ c.daily_loss_halt_pct }},tot:{{ c.total_loss_flatten_pct }}};
+  var snaps={{ g.curve|tojson_safe }};
+  function $(i){return document.getElementById(i);}
+  function money(v){return (v>=0?'+$':'−$')+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
+  function card(t,v,s,cls){return '<div style="background:var(--soft);border-radius:12px;padding:12px 14px"><div class="mute" style="font-size:13px">'+t+'</div><div class="mono '+(cls||'')+'" style="font-size:18px">'+v+'</div><div class="ink2" style="font-size:12px">'+s+'</div></div>';}
+  function run(){
+    var sc=+$('s-score').value,ca=+$('s-cash').value,sz=+$('s-size').value,dy=+$('s-day').value,to=+$('s-tot').value;
+    $('v-score').textContent=sc;$('v-cash').textContent=ca+'%';$('v-size').textContent=sz.toFixed(2)+'×';$('v-day').textContent='−'+dy+'%';$('v-tot').textContent='−'+to+'%';
+    var scored=T.filter(function(t){return t.score!=null;}),pass=scored.filter(function(t){return t.score>=sc;}).length;
+    var ex=T.filter(function(t){return t.exec;}),kept=ex.filter(function(t){return t.score==null||t.score>=sc;}),dropped=ex.length-kept.length;
+    var realLive=T.filter(function(t){return t.closed;}).reduce(function(a,t){return a+t.pnl;},0);
+    var realSim=T.filter(function(t){return t.closed&&(t.score==null||t.score>=sc);}).reduce(function(a,t){return a+t.pnl;},0)*(sz/live.size);
+    var worstDay=null,prev=start,peak=start,mdd=0,dayHit=null,totHit=null;
+    C.forEach(function(s){var r=(s.equity/prev-1)*100;if(worstDay==null||r<worstDay)worstDay=r;if(r<=-dy&&!dayHit)dayHit=s.day;peak=Math.max(peak,s.equity);var d=(s.equity/peak-1)*100;mdd=Math.min(mdd,d);if((s.equity/start-1)*100<=-to&&!totHit)totHit=s.day;prev=s.equity;});
+    var o='';
+    o+=card('Ideas clearing the score bar',pass+' of '+scored.length+' scored',sc===live.score?'live setting':(sc>live.score?'stricter than live ('+live.score+')':'looser than live ('+live.score+')'));
+    o+=card('Executed trades excluded',dropped+' of '+ex.length,dropped?'these fills scored below '+sc:'every actual fill would still qualify',dropped?'warnc':'');
+    o+=card('Realised P&L under scenario',money(realSim),'live: '+money(realLive)+(sz!==live.size?' · size × '+(sz/live.size).toFixed(2):''),realSim>=0?'pos':'neg');
+    o+=card('Deployable capital','up to '+(100-ca)+'%','cash floor '+ca+'% (live '+live.cash+'%) · max '+Math.floor((100-ca)/8)+' full-size 8% positions');
+    o+=card('Kill switches on history',(dayHit||totHit)?'would have fired':'would not fire',(C.length?('worst day '+(worstDay==null?'—':worstDay.toFixed(2)+'%')+' · max drawdown '+mdd.toFixed(2)+'%'):'no daily closes recorded yet')+(dayHit?' · daily halt on '+dayHit:'')+(totHit?' · flatten on '+totHit:''),(dayHit||totHit)?'neg':'pos');
+    $('sim-out').innerHTML=o;
+  }
+  window.simReset=function(){$('s-score').value=live.score;$('s-cash').value=live.cash;$('s-size').value=live.size;$('s-day').value=live.day;$('s-tot').value=live.tot;run();};
+  ['s-score','s-cash','s-size','s-day','s-tot'].forEach(function(i){$(i).addEventListener('input',run);});run();
+})();
+</script>
+{% endblock %}

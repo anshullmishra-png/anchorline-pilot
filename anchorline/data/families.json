@@ -1,0 +1,16 @@
+[
+  {"id": "01", "name": "Family 01", "share_pct": 9.0},
+  {"id": "02", "name": "Family 02", "share_pct": 8.5},
+  {"id": "03", "name": "Family 03", "share_pct": 8.0},
+  {"id": "04", "name": "Family 04", "share_pct": 7.5},
+  {"id": "05", "name": "Family 05", "share_pct": 7.5},
+  {"id": "06", "name": "Family 06", "share_pct": 7.0},
+  {"id": "07", "name": "Family 07", "share_pct": 6.5},
+  {"id": "08", "name": "Family 08", "share_pct": 7.0},
+  {"id": "09", "name": "Family 09", "share_pct": 6.5},
+  {"id": "10", "name": "Family 10", "share_pct": 6.5},
+  {"id": "11", "name": "Family 11", "share_pct": 6.5},
+  {"id": "12", "name": "Family 12", "share_pct": 6.0},
+  {"id": "13", "name": "Family 13", "share_pct": 7.0},
+  {"id": "14", "name": "Family 14", "share_pct": 6.5}
+]

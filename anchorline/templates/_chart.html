@@ -1,0 +1,20 @@
+<canvas id="curve" aria-label="Portfolio value versus S&P 500"></canvas>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+(function(){
+  var curve = {{ g.curve | tojson_safe }};
+  var start = {{ g.pilot.start_equity }};
+  var base = {{ g.spy_base if g.spy_base else 'null' }};
+  var labels = ["Start"], eq = [start], spy = [base ? start : null];
+  curve.forEach(function(c){ labels.push(c.day); eq.push(c.equity); spy.push(base && c.spy ? c.spy / base * start : null); });
+  labels.push("Now"); eq.push({{ g.account.equity }});
+  spy.push(base && {{ g.spy_now if g.spy_now else 'null' }} ? {{ g.spy_now if g.spy_now else 0 }} / base * start : null);
+  var css = getComputedStyle(document.documentElement);
+  if (!window.Chart) return;
+  new Chart(document.getElementById('curve'), {type:'line', data:{labels:labels, datasets:[
+    {label:'Portfolio', data:eq, borderColor:css.getPropertyValue('--accent').trim(), tension:.2},
+    {label:'Same money in S&P 500 (SPY)', data:spy, borderColor:css.getPropertyValue('--muted').trim(), borderDash:[5,4], tension:.2}
+  ]}, options:{responsive:true, plugins:{legend:{labels:{color:css.getPropertyValue('--ink').trim()}}},
+    scales:{x:{ticks:{color:css.getPropertyValue('--muted').trim()}}, y:{ticks:{color:css.getPropertyValue('--muted').trim(), callback:function(v){return '$'+v.toLocaleString();}}}}}});
+})();
+</script>

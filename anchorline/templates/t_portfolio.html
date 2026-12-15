@@ -1,0 +1,65 @@
+{% extends "t_base.html" %}
+{% set live_refresh = True %}
+{% block title %}Portfolio{% endblock %}
+{% block body %}
+{% set a = g.account %}{% set p = g.pilot %}{% set c = g.cond %}
+<div class="ph1">
+  <div><div class="eyebrow">Alpaca paper account</div><h1>What we own</h1>
+    <div class="sub">What the system owns right now, why it owns it, and the exit plan already lodged with the broker.</div></div>
+  <span class="mono mute" style="font-size:11px" id="refreshed">live · refreshes every 90 s</span>
+</div>
+
+<div data-swap="strip"><div class="strip" style="margin-bottom:14px">
+  <div class="stat hero"><div class="l">Total portfolio value <span class="x" data-x="Alpaca equity: cash + market value of open positions.">i</span></div><div class="v">{{ a.equity|money }}</div><div class="s {{ 'pos' if a.pilot_pnl >= 0 else 'neg' }}">{{ a.pilot_pnl|spnl }} · {{ a.pilot_ret_pct|pct }} since start</div></div>
+  <div class="stat"><div class="l">Invested capital <span class="x" data-x="Sum of open positions' market value at the latest Alpaca price.">i</span></div><div class="v">{{ risk.invested|usd0 }}</div><div class="s">{{ '%.1f'|format(risk.exposure_pct) }}% of equity</div></div>
+  <div class="stat"><div class="l">Available cash</div><div class="v">{{ a.cash|usd0 }}</div><div class="s">{{ '%.1f'|format(a.cash_pct) }}% · floor {{ c.min_cash_pct|round(0)|int }}%</div></div>
+  <div class="stat"><div class="l">Realised P&amp;L <span class="x" data-x="Profit and loss locked in by closed trades: (exit price − entry price) × shares, summed.">i</span></div><div class="v {{ 'pos' if p.realized_pnl >= 0 else 'neg' }}">{{ p.realized_pnl|spnl }}</div><div class="s">{{ p.completed }} closed trade{{ '' if p.completed == 1 else 's' }}</div></div>
+  <div class="stat"><div class="l">Unrealised P&amp;L <span class="x" data-x="Open positions at the latest price minus their cost. Not locked in.">i</span></div><div class="v {{ 'pos' if an.unrealized >= 0 else 'neg' }}">{{ an.unrealized|spnl }}</div><div class="s">{{ p.open }} open position{{ '' if p.open == 1 else 's' }}</div></div>
+  <div class="stat"><div class="l">Overall exposure <span class="x" data-x="Invested ÷ equity. The cash floor caps this at {{ 100 - c.min_cash_pct }}%. Long only; no margin.">i</span></div><div class="v">{{ '%.1f'|format(risk.exposure_pct) }}%</div><div class="s">cap {{ (100 - c.min_cash_pct)|round(0)|int }}% · long only · 1×</div></div>
+</div>
+
+<div class="panel" style="margin-bottom:14px">
+  <div class="hd"><h3>Allocation</h3><div class="meta">each position vs the {{ c.max_position_pct|round(0)|int }}% single-stock limit</div></div>
+  <div class="bd">
+    <div style="display:flex;height:28px;border:1px solid var(--line2);background:#EEF1F5;overflow:hidden">
+      {% set hues = ['#1F4FD8','#8C99AA','#0E8A5C','#7A5BC7','#A86A12','#3D7BE0','#C2557A','#5E9E3A'] %}
+      {% for t in g.open %}<div title="{{ t.ticker }} {{ '%.1f'|format(t.weight_pct or 0) }}%" style="width:{{ t.weight_pct or 0 }}%;background:{{ hues[loop.index0 % 8] }};opacity:.85;display:grid;place-items:center;font:600 10px var(--mono);color:#FFFFFF;min-width:{{ '0' if not t.weight_pct else '2px' }}">{{ t.ticker if (t.weight_pct or 0) > 3 }}</div>{% endfor %}
+      <div style="flex:1;display:grid;place-items:center;font:500 10.5px var(--mono);color:var(--mute);background:repeating-linear-gradient(135deg,#EEF1F5,#EEF1F5 6px,#E4E9EF 6px,#E4E9EF 12px)">CASH {{ '%.1f'|format(a.cash_pct) }}%</div>
+    </div>
+    <div class="legend" style="margin-top:10px;flex-wrap:wrap">{% for t in g.open %}<span><i style="background:{{ hues[loop.index0 % 8] }};height:8px;width:8px"></i>{{ t.ticker }} {{ '%.1f'|format(t.weight_pct or 0) }}%</span>{% endfor %}</div>
+  </div>
+</div>
+</div>
+
+<div class="panel" style="margin-bottom:14px">
+  <div class="hd"><h3>Open positions</h3><div class="meta">click a row for the full position file</div></div>
+  <div class="bd tight tw" data-swap="open">
+  {% if g.open or g.submitted %}
+  <table class="t"><thead><tr><th>Company</th><th>Ticker</th><th class="n">Qty</th><th class="n">Entry</th><th class="n">Current</th><th class="n">Value</th><th class="n">Alloc.</th><th class="n">Unrealised</th><th class="n">Stop-loss</th><th class="n">Take-profit</th><th>Sell-by</th><th>Status</th></tr></thead><tbody>
+  {% for t in g.open %}{% set cur = (t.market_value / t.qty) if t.market_value and t.qty else none %}
+    <tr class="click" onclick="location.href='{{ link('/karthik/idea/' ~ t.id) }}'">
+      <td>{{ t.company or '—' }}<div class="sub">{{ t.sector or '' }}</div></td><td><span class="tick box">{{ t.ticker }}</span></td>
+      <td class="n">{{ t.qty }}</td><td class="n">{{ t.entry_fill_px|money }}</td><td class="n">{{ cur|money }}</td><td class="n">{{ t.market_value|money }}</td>
+      <td class="n">{{ '%.1f'|format(t.weight_pct or 0) }}%<div class="meter" style="margin-top:4px"><i style="width:{{ (t.weight_pct or 0) * 10 }}%"></i></div></td>
+      <td class="n {{ 'pos' if (t.unrealized_pl or 0) >= 0 else 'neg' }}">{{ t.unrealized_pl|spnl }}<div class="sub">{{ t.unrealized_pct|pct }}</div></td>
+      <td class="n neg">{{ t.stop_px|money }}</td><td class="n pos">{{ t.target_px|money }}</td><td class="mono">{{ t.exit_deadline }}<div class="sub">15:30 ET</div></td>
+      <td><span class="chip {{ 'ok' if t.status == 'open' else 'pend' }}">{{ t.status }}</span></td></tr>
+  {% endfor %}
+  {% for t in g.submitted %}<tr class="click" onclick="location.href='{{ link('/karthik/idea/' ~ t.id) }}'"><td>{{ t.company or '—' }}</td><td><span class="tick box">{{ t.ticker }}</span></td><td class="n">{{ t.qty }}</td><td class="n mute">limit {{ t.limit_px|money }}</td><td class="n">—</td><td class="n">—</td><td class="n">{{ '%.1f'|format(t.size_pct or 0) }}%</td><td class="n">—</td><td class="n neg">{{ t.stop_px|money }}</td><td class="n pos">{{ t.target_px|money }}</td><td class="mono">{{ t.exit_deadline }}</td><td><span class="chip pend">order working</span></td></tr>{% endfor %}
+  </tbody></table>
+  {% else %}<div class="empty"><b>No open positions</b>Capital is in cash. Positions appear here the moment Alpaca confirms a fill.</div>{% endif %}
+  </div>
+</div>
+
+<div class="panel">
+  <div class="hd"><h3>Trade history</h3><div class="meta">{{ g.closed_all|length }} closed · returns compared with SPY over the same holding period</div></div>
+  <div class="bd tight tw">
+  {% if g.closed_all %}<table class="t"><thead><tr><th>Ticker</th><th>Entered</th><th>Exited</th><th class="n">Qty</th><th class="n">Entry → Exit</th><th class="n">P&amp;L</th><th class="n">Return</th><th class="n">vs SPY</th><th>Exit reason</th><th class="n">Score</th></tr></thead><tbody>
+  {% for t in g.closed_all|reverse %}<tr class="click" onclick="location.href='{{ link('/karthik/idea/' ~ t.id) }}'"><td><span class="tick">{{ t.ticker }}</span></td><td class="mono mute">{{ t.entry_filled_at|dhm }}</td><td class="mono mute">{{ t.exit_filled_at|dhm }}</td><td class="n">{{ t.qty }}</td>
+    <td class="n">{{ t.entry_fill_px|money }} → {{ t.exit_fill_px|money }}</td><td class="n {{ 'pos' if (t.pnl_usd or 0) >= 0 else 'neg' }}">{{ t.pnl_usd|spnl }}</td><td class="n {{ 'pos' if (t.ret_pct or 0) >= 0 else 'neg' }}">{{ t.ret_pct|pct }}</td>
+    <td class="n {{ 'pos' if (t.abnormal_ret_pct or 0) >= 0 else 'neg' }}">{{ t.abnormal_ret_pct|pct }}</td><td><span class="chip">{{ (t.exit_reason or '')|replace('_',' ') }}</span></td><td class="n">{{ t.score_total }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% else %}<div class="empty"><b>No closed trades yet</b>Each trade is sold within {{ c.max_hold_sessions }} sessions: at the stop, the target or the sell-by date.</div>{% endif %}
+  </div>
+</div>
+{% endblock %}

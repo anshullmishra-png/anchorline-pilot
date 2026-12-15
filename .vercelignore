@@ -1,0 +1,6 @@
+tests/
+docs/
+scripts/
+*.db
+.env
+evals/results/

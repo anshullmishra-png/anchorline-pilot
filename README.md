@@ -1,0 +1,109 @@
+# Anchorline Capital: News-Driven Paper-Trading Pilot
+
+An autonomous system that reads public company news and SEC filings, buys US stocks on specific positive events, and sells each one within three trading days. It runs 14–18 Dec 2026 on an **Alpaca paper account** with pretend money and real prices. It emails a report every evening, follows condition changes sent by email, and serves a dashboard with three views.
+
+> Learning exercise. Paper account only. Nothing here is investment advice.
+
+## How it decides (in one picture)
+
+```
+SEC 8-K filings ─┐
+Alpaca/Benzinga ─┼─► dedupe + freshness + noise filter (code) ─► triage (cheap Gemini, batched)
+news             ┘                                                     │
+                                                                       ▼
+   market pre-checks (code: tradable, liquid, not already up >12%) ─► thesis (strong Gemini, 100-pt rubric)
+                                                                       │
+   verification (code: ticker in source metadata, quote found VERBATIM in source, link alive)
+                                                                       │
+   RISK ENGINE (pure code) ─► bracket order (stop −5%, target +8%) ─► reconcile ─► exit by 3rd session
+                                                                       │
+                                         closed trade ─► P&L vs SPY ─► source-trust update
+```
+
+**The AI proposes. Code decides.** The model has no tools that change anything. Its only output is schema-checked JSON. Every limit lives in [`anchorline/risk.py`](anchorline/risk.py) and [`anchorline/conditions.py`](anchorline/conditions.py), and the tests cover them.
+
+| Committee rule | Where it is enforced |
+|---|---|
+| Every position comes from a specific news event | `judge.py`: the ticker must appear in the article's metadata, a verbatim quote must be found in the source, and the link must be alive |
+| No stock above 10% of the portfolio | `risk.check_entry` sizes new positions at 8% or less. `exit_actions` sells any position that reaches 9.8%. Email can't raise the cap. |
+| Sold within 3 trading days | Deadline = 3rd session counting the entry day. The exit sweep runs at 15:30 ET and retries until done. The broker-side stop and target are a backstop. |
+| Never run out of cash | 10% cash floor, pending orders counted, the account set to 1× margin with shorting off (`scripts/setup_account.py`) |
+| Written, checkable reason | `trades.reason_text`: event, source, time, verbatim quote, link, rubric scores, trust |
+| Follow condition changes by email | `inbox.py`: sender authentication, model maps the email to a settings change, code validates it against the hard limits, saves a new version and sends a confirmation reply |
+| Learn which sources mislead | `learning.py`: bounded Beta trust per source, updated from return against SPY, which scales position size |
+| One theme and watchlist per week | `weekly.py`: the model picks one theme and up to 10 tickers once per ISO week. `judge.py` asks a higher score (+10) of any ticker off the list, or of every ticker before a theme exists. |
+| Every trade survives a devil's advocate | `judge.py`: a second model call argues against the trade. It proceeds only on a clear `proceed` verdict, and both cases are stored in the reason. |
+| Weekly source scorecard | `weekly.scorecard_lines()`: source trust and this week's wins and losses, in the Friday and final reports |
+
+## Layout
+
+```
+api/index.py            Vercel entry (FastAPI)
+anchorline/
+  web.py                dashboard routes + /api/cron/fast + /api/cron/think + /health
+  jobs.py               the two scheduled ticks
+  news.py  judge.py     ingestion, triage, thesis, verification
+  risk.py               pure risk engine (entries, sizing, exits, breaches)
+  execution.py          orders, reconciliation, exits, guards, snapshots
+  inbox.py  mailer.py   email in/out, sender authentication, condition changes
+  conditions.py         versioned conditions + hard limits
+  learning.py           source trust
+  weekly.py             weekly theme, watchlist, source scorecard
+  report.py             daily email + all dashboard numbers
+  llm.py  prompts.py    Gemini wrapper (cost log, budget cap) + versioned prompts
+tests/                  70 unit/integration tests (pytest)
+evals/                  model evals: email parsing, triage, prompt injection
+scripts/                check_setup, setup_account, run_local, reset_db
+docs/build_plan.md      decision analysis, rubric and plan
+```
+
+## Setup (about 45 minutes)
+
+1. **Alpaca:** at alpaca.markets, open **two paper accounts**, one for the shakedown and one for the pilot (or reset one before the 14th). Copy each account's API key ID and secret. Never use a live account.
+2. **Gemini:** create a key at aistudio.google.com.
+3. **Gmail for the system:** create a new account, turn on 2-Step Verification, then create an app password at myaccount.google.com/apppasswords.
+4. **Database:** in Vercel, go to Storage, then Marketplace, then **Neon Postgres** (free) and copy the `DATABASE_URL`.
+5. **Local check:** copy `.env.example` to `.env` and fill it in, then run:
+   ```
+   pip install -r requirements.txt
+   python scripts/check_setup.py --send-test
+   python scripts/setup_account.py           # 1x margin, no shorting
+   python -m pytest -q
+   python evals/run_evals.py                 # every Critical case must pass
+   ```
+6. **Vercel:** use Add New Project and import this GitHub repo (framework: Other). Add every `.env` variable under Settings, then Environment Variables. Deploy, then set `PUBLIC_URL` to the deployment URL and redeploy.
+7. **Scheduler (primary):** at cron-job.org (free), create two jobs:
+   - `GET {PUBLIC_URL}/api/cron/fast`, every **2 minutes**, header `Authorization: Bearer <CRON_SECRET>`
+   - `GET {PUBLIC_URL}/api/cron/think`, every **3 minutes**, same header, timeout 60 s
+
+   Vercel's free Hobby plan only allows daily crons, hence the external trigger. (On Vercel Pro you could use native crons.)
+8. **Scheduler (backup):** copy `docs/cron-backup.workflow.yml` to `.github/workflows/cron-backup.yml` (pushing it needs `gh auth refresh -s workflow`), then add the repo secrets `APP_URL` and `CRON_SECRET`. It calls both endpoints every 10 minutes. Duplicate calls are harmless.
+
+## Shakedown (Thu 10 and Fri 11 Dec, 20:00–02:30 IST)
+
+Use the **shakedown** paper keys and set `PILOT_START=2026-12-10`, `PILOT_END=2026-12-11`, `REPORT_TO=<your email>`, `AUTHORIZED_SENDERS=<your email>,squad_1@pg27.mesaschool.co`. Then check the following:
+- Entries appear after 09:45 ET (20:15 IST). Open a trade on the dashboard: does the link open, and does the quote appear in the article?
+- Send yourself a condition change ("keep 30% cash"). A confirmation reply should arrive within about 5 minutes, and the dashboard should show conditions v2.
+- Send one from an unlisted address. It should show as ignored, with no reply.
+- The 3-session exit and the Friday flatten.
+- The `/health` heartbeat stays under 5 minutes during market hours.
+
+## Go-live (by Sun 13 Dec)
+
+1. Switch the keys to the **pilot** paper account and run `python scripts/setup_account.py` against it.
+2. Set `PILOT_START=2026-12-14`, `PILOT_END=2026-12-18`, `REPORT_TO=squad_1@pg27.mesaschool.co`, `AUTHORIZED_SENDERS=squad_1@pg27.mesaschool.co`, `MAIL_SINCE=2026-12-13`.
+3. `python scripts/reset_db.py --yes-delete-everything` (with the production `DATABASE_URL`) so graders see only pilot data.
+4. Redeploy, then open `/`, `/karthik`, `/family/07` and `/owner` on a phone over mobile data.
+5. Submit the dashboard URL, this repo, the **pilot** paper key pair (through the form) and the system's email address.
+
+## Operating it (for someone who is not the builder)
+
+- **Pause new trades:** email "Stop opening new positions" from the authorised address. To resume, email "You can start trading again". Exits always keep running.
+- **Sell everything:** email "Close all open positions now".
+- **Logs:** the dashboard's System health section, the `events` and `job_runs` tables, and Vercel's function logs.
+- **AI cost:** the `llm_calls` table records every call's model, tokens, cost and prompt version. `DAILY_LLM_BUDGET_USD` caps spend. Once it's reached, analysis stops for the day while exits and reports continue.
+- **Run without Vercel:** `python scripts/run_local.py` runs the same loop on any machine.
+
+## Default assumptions (the case doesn't specify these)
+
+A completed trade is a full buy-and-sell round trip. "Within three trading days" counts the entry day as day 1. The 10% cap holds at all times. Trading is long-only with no margin. All positions are flat by 15:30 ET on Fri 18 Dec. Family shares are illustrative and add up to 100%. Stocks only, no ETFs. Gemini prices in `settings.py` need checking against Google's price list.

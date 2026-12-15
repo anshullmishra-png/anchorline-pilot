@@ -1,0 +1,93 @@
+{% extends "t_base.html" %}
+{% block title %}All trade ideas{% endblock %}
+{% block body %}
+{% set c = g.cond %}
+<div class="ph1">
+  <div><div class="eyebrow">Trade ideas</div><h1>Every idea, bought or not</h1>
+    <div class="sub">Every opportunity the system considered, accepted or not. Rejections are shown as fully as trades: that is where its judgement shows.</div></div>
+  <div class="seg">{% for k, lab in [('24h','24H'),('72h','72H'),('7d','7D'),('pilot','PILOT')] %}<a href="{{ link('/karthik/desk', w=k) }}" class="{{ 'on' if w == k }}">{{ lab }}</a>{% endfor %}</div>
+</div>
+
+<div class="grid g12" style="margin-bottom:14px">
+  <div class="panel raised c8">
+    <div class="hd"><h3>News-to-trade funnel</h3><div class="meta">click a stage to inspect its records</div></div>
+    <div class="bd">
+      <div class="lanes"><span><i style="background:rgba(66,198,220,.6)"></i>DATA</span><span><i style="background:rgba(213,183,121,.7)"></i>AI THINKS</span><span><i style="background:rgba(35,201,138,.65)"></i>CODE CONTROLS</span></div>
+      {% set lane = {'collected':'', 'screened':'ai', 'relevant':'ai', 'analysed':'code', 'thesis':'ai', 'verified':'code', 'scored':'ai', 'approved':'code', 'executed':'code'} %}
+      {% set top = funnel[0].n or 1 %}
+      <div class="fun" id="fun">
+      {% for f in funnel %}
+        {% set href = link('/karthik/intel', w=w, s={'collected':'', 'screened':'screened', 'relevant':'relevant'}[f.key]) if f.idx < 3 else '#ideas' %}
+        <a href="{{ href }}" data-idx="{{ f.idx }}" {% if f.idx >= 3 %}onclick="return pickStage({{ f.idx }}, this)"{% endif %}>
+          <span class="lab">{{ f.label }}<small>{{ f.hint }}</small></span>
+          <span class="bar"><i class="{{ lane[f.key] }}" style="width:{{ [ (f.n / top * 100) if f.idx < 3 else (f.n / ([funnel[3].n,1]|max) * 100), 0.6 ]|max }}%"></i></span>
+          <span class="n">{{ '{:,}'.format(f.n) }}</span>
+          <span class="cv">{{ ('%.0f%%'|format(f.conv)) if f.conv is not none else '' }}</span>
+        </a>
+        {% if f.idx == 2 %}<div style="border-top:1px dashed var(--line);margin:4px 0;font:9.5px var(--mono);letter-spacing:.14em;color:var(--mute);padding-top:4px">OPPORTUNITIES · bars rescaled to analysed ideas</div>{% endif %}
+      {% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="panel c4">
+    <div class="hd"><h3>How an idea is judged</h3></div>
+    <div class="bd" style="display:grid;gap:10px;font-size:12.5px">
+      <div><span class="chip gold">AI</span> <b>Triage</b> <span class="ink2">— fast model discards market colour, rumours and stale items.</span></div>
+      <div><span class="chip ok">CODE</span> <b>Pre-check</b> <span class="ink2">— price ≥ ${{ c.min_price|round(0)|int }}, liquidity ≥ ${{ (c.min_avg_dollar_volume/1e6)|round(0)|int }}M/day, move {{ c.min_move_pct|round(0)|int }}% to +{{ c.max_move_pct|round(0)|int }}%.</span></div>
+      <div><span class="chip gold">AI</span> <b>Thesis</b> <span class="ink2">— strong model writes the case and scores a 100-point rubric.</span></div>
+      <div><span class="chip ok">CODE</span> <b>Verification</b> <span class="ink2">— link must be public and the quote must appear verbatim in the article.</span></div>
+      <div><span class="chip ok">CODE</span> <b>Risk engine</b> <span class="ink2">— score ≥ {{ c.min_score }}, cash floor, {{ c.max_position_pct|round(0)|int }}% cap, entry window, kill switches; sizes 4/6/8%.</span></div>
+      <div class="note">The AI can never place, size or exit an order. It only proposes.</div>
+    </div>
+  </div>
+</div>
+
+<div class="panel" id="ideas">
+  <div class="hd"><h3>Opportunities</h3><div class="meta" id="stage-tag"></div></div>
+  <div class="filters" data-for="ideas">
+    <input data-f="q" placeholder="Search ticker, headline, reason…" style="width:260px">
+    <select data-f="dec"><option value="">All decisions</option><option value="executed">Executed</option><option value="approved">Approved</option><option value="pending">Pending risk check</option><option value="rejected">Rejected</option></select>
+    <select data-f="stage"><option value="">Any stage</option>{% for s in ['precheck','verify','score','risk','broker'] %}<option>{{ s }}</option>{% endfor %}</select>
+    <select data-f="ev"><option value="">Any event type</option>{% for e in ideas|map(attribute='event_type')|select|unique|sort %}<option>{{ e }}</option>{% endfor %}</select>
+    <input data-f="score_min" type="number" min="0" max="100" placeholder="Min score" style="width:96px">
+    <input data-f="reached_min" type="hidden" id="reached_min">
+    <span class="cnt"></span>
+  </div>
+  <div class="bd">
+  {% if ideas %}
+  <div class="ideas">
+  {% for t in ideas %}{% set lab, cls = v.decision(t) %}{% set sc = t.scores %}
+    <a class="idea" href="{{ link('/karthik/idea/' ~ t.id) }}" data-row="ideas" data-dec="{{ lab.split(' ')[0]|lower }}" data-stage="{{ t.stage or '' }}" data-ev="{{ t.event_type or '' }}" data-score="{{ t.score_total or 0 }}" data-reached="{{ v.reached(t) }}">
+      <div class="top1">
+        <div class="ring" style="--p:{{ t.score_total or 0 }};--c:{{ 'var(--green)' if (t.score_total or 0) >= c.min_score else ('var(--amber)' if (t.score_total or 0) >= c.min_score - 15 else 'var(--mute)') }}"><span>{{ t.score_total if t.score_total is not none else '–' }}</span></div>
+        <div style="min-width:0"><div><span class="tick">{{ t.ticker }}</span> {% if t.event_type %}<span class="chip info" style="margin-left:4px">{{ t.event_type|replace('_',' ') }}</span>{% endif %}</div><div class="co">{{ t.company or t.source_name or '' }}</div></div>
+        <span class="chip {{ cls }}" style="margin-left:auto">{{ lab }}</span>
+      </div>
+      <div class="hl">{{ (t.headline or '—')|truncate(140) }}</div>
+      <div class="meta2">{{ t.source_name or '?' }} · published {{ t.published_at|dhm }} ET · {{ v.source_tier(t.source_name)[0] }}</div>
+      {% if lab == 'Rejected' %}<div class="why rej"><b class="neg">Stopped at: {{ t.stage or t.status }}</b><br>{{ t.reject_reason|truncate(160) }}</div>
+      {% elif t.thesis %}<div class="why {{ cls }}">{{ t.thesis|truncate(170) }}</div>{% endif %}
+      {% if sc %}<div class="rub">
+        {% for k, mx, lb in [('materiality',25,'MAT'),('surprise',20,'SUR'),('source_quality',15,'SRC'),('mechanism',15,'MEC'),('price_volume',15,'P/V')] %}<div><i><b style="width:{{ (sc[k] or 0) / mx * 100 }}%"></b></i>{{ lb }} {{ sc[k] }}</div>{% endfor %}
+        <div><i><b class="pen" style="width:{{ ([-(sc.risk_penalty or 0), 0]|max) / 20 * 100 }}%"></b></i>RISK {{ sc.risk_penalty }}</div>
+      </div>{% endif %}
+    </a>
+  {% endfor %}
+  </div>
+  {% else %}<div class="empty"><b>No opportunities in this window</b>Try a longer window: 72H, 7D or PILOT.</div>{% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+var runIdeas=alFilter('ideas');
+var stageNames={{ funnel|map(attribute='label')|list|tojson }};
+function pickStage(i,el){
+  var inp=document.getElementById('reached_min');var on=el.classList.contains('on');
+  document.querySelectorAll('#fun a').forEach(function(a){a.classList.remove('on');});
+  inp.value=on?'':i;if(!on)el.classList.add('on');
+  document.getElementById('stage-tag').textContent=on?'':'showing ideas that reached: '+stageNames[i];
+  if(runIdeas)runIdeas();document.getElementById('ideas').scrollIntoView({behavior:'smooth'});return false;
+}
+</script>
+{% endblock %}

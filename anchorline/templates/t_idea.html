@@ -1,0 +1,128 @@
+{% extends "t_base.html" %}
+{% block title %}{{ t.ticker }} memo{% endblock %}
+{% block body %}
+{% set c = g.cond %}{% set lab, cls = v.decision(t) %}{% set sc = t.scores %}
+<div class="ph1">
+  <div><div class="eyebrow"><a href="{{ link('/karthik/desk', w='pilot') }}" class="goldc">All trade ideas</a> / {{ 'Position file' if t.entry_filled_at else 'Opportunity memo' }}</div>
+    <h1><span class="mono">{{ t.ticker }}</span> <span class="ink2" style="font-weight:400">{{ t.company or '' }}</span></h1>
+    <div class="sub">{{ t.headline }}</div></div>
+  <div style="display:flex;gap:8px;align-items:center"><span class="chip {{ cls }}" style="font-size:11px;padding:3px 10px">{{ lab }}</span>{% if t.score_total is not none %}<div class="ring" style="--p:{{ t.score_total }};--c:{{ 'var(--green)' if t.score_total >= c.min_score else 'var(--amber)' }}"><span>{{ t.score_total }}</span></div>{% endif %}</div>
+</div>
+
+{% if t.entry_filled_at %}
+<div class="strip" style="margin-bottom:14px">
+  <div class="stat"><div class="l">Entry</div><div class="v">{{ t.entry_fill_px|money }}</div><div class="s">{{ t.qty }} sh · {{ '%.1f'|format(t.size_pct or 0) }}% of equity</div></div>
+  {% if t.status == 'closed' %}
+  <div class="stat"><div class="l">Exit</div><div class="v">{{ t.exit_fill_px|money }}</div><div class="s">{{ (t.exit_reason or '')|replace('_',' ') }}</div></div>
+  <div class="stat"><div class="l">Realised return</div><div class="v {{ 'pos' if (t.pnl_usd or 0) >= 0 else 'neg' }}">{{ t.ret_pct|pct }}</div><div class="s">{{ t.pnl_usd|spnl }}</div></div>
+  <div class="stat"><div class="l">vs S&amp;P 500 <span class="x" data-x="Trade return minus SPY's return over exactly the same holding period. This is what feeds source-trust learning.">i</span></div><div class="v {{ 'pos' if (t.abnormal_ret_pct or 0) >= 0 else 'neg' }}">{{ t.abnormal_ret_pct|pct }}</div><div class="s">SPY {{ t.spy_ret_pct|pct }}</div></div>
+  {% else %}
+  <div class="stat"><div class="l">Unrealised</div><div class="v">{{ t.unrealized_pl|spnl if t.unrealized_pl is defined else '—' }}</div><div class="s">{{ t.unrealized_pct|pct if t.unrealized_pct is defined else 'live mark on Portfolio' }}</div></div>
+  {% endif %}
+  <div class="stat"><div class="l">Stop-loss</div><div class="v neg">{{ t.stop_px|money }}</div><div class="s">−{{ c.stop_loss_pct }}% bracket leg</div></div>
+  <div class="stat"><div class="l">Take-profit</div><div class="v pos">{{ t.target_px|money }}</div><div class="s">+{{ c.take_profit_pct }}% bracket leg</div></div>
+  <div class="stat"><div class="l">Sell-by</div><div class="v" style="font-size:17px">{{ t.exit_deadline or '—' }}</div><div class="s">{{ c.exit_sweep_et }} ET if still held</div></div>
+</div>
+<div class="panel" style="margin-bottom:14px">
+  <div class="hd"><h3>Price action</h3><div class="meta legend"><span><i style="background:var(--ink2)"></i>price</span><span><i style="background:var(--gold)"></i>entry</span><span><i style="background:var(--red)"></i>stop</span><span><i style="background:var(--green)"></i>target</span>{% if t.exit_fill_px %}<span><i style="background:var(--cyan)"></i>exit</span>{% endif %}</div></div>
+  <div class="bd"><div class="chart sm"><canvas id="px"></canvas><div id="px-load" class="skel" style="position:absolute;inset:0;opacity:.5"></div></div><p class="note" id="px-note" style="margin:6px 0 0"></p></div>
+</div>
+{% endif %}
+
+<div class="grid g12">
+  <div class="c8">
+    <article class="memo">
+      <div class="mh"><span>Research memo</span><span>{{ t.id }}</span></div>
+      <h2>{{ t.ticker }}{% if t.company %} · {{ t.company }}{% endif %}</h2>
+      <div style="font:13px var(--sans);color:#5D6670">{{ (t.event_type or 'event')|replace('_',' ')|capitalize }} · {{ t.source_name }} · published {{ t.published_txt }}{% if t.conditions_version %} · conditions v{{ t.conditions_version }}{% endif %}</div>
+
+      <h4>1 · What happened?</h4>
+      <p>{{ t.headline }}</p>
+      {% if t.quote %}<blockquote>“{{ t.quote }}”</blockquote><div style="font:12px var(--sans);color:#5D6670">Verbatim quote{% if t.stage != 'verify' and t.thesis %}, <b style="color:#1E7A55">verified</b> against the article text{% endif %} · <a href="{{ t.source_url }}" target="_blank" rel="noopener">original source ↗</a>{% if t.archive_url %} · <a href="{{ t.archive_url }}" target="_blank" rel="noopener">permanent copy ↗</a>{% endif %}</div>
+      {% else %}<p style="font:13px var(--sans)"><a href="{{ t.source_url }}" target="_blank" rel="noopener">Original source ↗</a>{% if t.archive_url %} · <a href="{{ t.archive_url }}" target="_blank" rel="noopener">Permanent copy ↗</a>{% endif %}</p>{% endif %}
+
+      {% if t.thesis or sc %}
+      <h4>2 · Why does this matter?</h4>
+      <p>{{ sc.materiality_why if sc else 'Not assessed: the idea stopped before the AI wrote a thesis.' }}</p>
+
+      <h4>3 · Why could the stock move upwards?</h4>
+      <p>{{ t.thesis or '—' }}{% if sc and sc.mechanism_why %} {{ sc.mechanism_why }}{% endif %}</p>
+
+      <h4>4 · What evidence supports the thesis?</h4>
+      {% if sc %}<p>{{ sc.surprise_why }} {{ sc.price_volume_why }} Source: {{ sc.source_quality_why }}</p>{% else %}<p>—</p>{% endif %}
+      {% if t.ref_price %}<p style="font:13px var(--sans);color:#5D6670">Reference price {{ t.ref_price|money }}{% if t.move_pct is not none %} · move since prior close {{ '%+.1f'|format(t.move_pct) }}%{% endif %}{% if t.avg_dollar_volume %} · avg ${{ '%.0f'|format(t.avg_dollar_volume/1e6) }}M traded per day{% endif %}</p>{% endif %}
+
+      <h4>5 · What are the potential risks?</h4>
+      <p>{{ sc.risk_penalty_why if sc else '—' }}</p>
+
+      <h4>6 · What did the AI score?</h4>
+      {% if sc %}<table>
+        {% for k, mx, lb in [('materiality',25,'Materiality'),('surprise',20,'Surprise'),('source_quality',15,'Source quality'),('mechanism',15,'Investment mechanism'),('price_volume',15,'Price & volume')] %}
+        <tr><td style="width:170px"><b>{{ lb }}</b></td><td>{{ sc[k ~ '_why'] }}</td><td class="sc">{{ sc[k] }} / {{ mx }}</td></tr>{% endfor %}
+        <tr><td><b>Risk penalty</b></td><td>{{ sc.risk_penalty_why }}</td><td class="sc" style="color:#B23B3B">{{ sc.risk_penalty }}</td></tr>
+        <tr><td colspan="2" style="text-align:right"><b>Total</b></td><td class="sc" style="font-size:16px">{{ t.score_total }} / 100</td></tr>
+      </table>{% else %}<p>No score: {{ 'the idea was stopped at ' ~ t.stage ~ ' before scoring.' if t.stage else 'not scored yet.' }}</p>{% endif %}
+
+      {% else %}
+      <h4>2–6 · Thesis and score</h4>
+      <p style="font:14px var(--sans);color:#5D6670">Not reached. The idea was stopped by a deterministic check before the AI was asked to write a thesis or score it, so no AI money was spent on it.</p>
+      {% endif %}
+      <h4>7 · Why was it accepted or rejected?</h4>
+      <div class="verdict">
+        {% if lab == 'Rejected' %}<b style="color:#B23B3B">Rejected at {{ t.stage or t.status }}.</b> {{ t.reject_reason }}
+        {% elif t.entry_filled_at %}<b style="color:#1E7A55">Accepted and executed.</b> {{ t.reason_text or '' }}
+        {% else %}<b>{{ lab }}.</b> {{ t.reason_text or '' }}{% endif %}
+        <div style="margin-top:6px;color:#5D6670;font-size:12.5px">Decision rule: score must be at least {{ c.min_score }}; position size is then set by code (4/6/8% by score × source trust), never by the AI.</div>
+      </div>
+      {% if t.exit_reason %}<h4>Exit rationale</h4><p>Sold by the {{ 'broker bracket' if t.exit_reason in ('stop_loss','take_profit') else 'fast job' }}: <b>{{ t.exit_reason|replace('_',' ') }}</b> at {{ t.exit_fill_px|money }} on {{ t.exit_at_txt }}.</p>{% endif %}
+    </article>
+  </div>
+  <div class="c4 grid" style="gap:14px;align-content:start">
+    <div class="panel">
+      <div class="hd"><h3>Trade timeline</h3></div>
+      <div class="bd"><ul class="tl">
+        <li><span class="w">{{ t.published_at|dhm }} ET</span><div>News published · {{ t.source_name }}</div></li>
+        <li><span class="w">{{ t.created_at|dhm }} ET</span><div>Analysed · {{ 'thesis written' if t.thesis else 'pre-check' }}</div></li>
+        {% if lab == 'Rejected' %}<li class="off"><span class="w">{{ t.updated_at|dhm }} ET</span><div class="neg">Rejected at {{ t.stage or t.status }}</div></li>{% endif %}
+        <li class="{{ '' if t.submitted_at else 'off' }}"><span class="w">{{ t.submitted_at|dhm if t.submitted_at else '—' }}</span><div>Risk approved · order sent to Alpaca</div></li>
+        <li class="{{ '' if t.entry_filled_at else 'off' }}"><span class="w">{{ t.entry_filled_at|dhm if t.entry_filled_at else '—' }}</span><div>Filled{{ ' at ' ~ (t.entry_fill_px|money) if t.entry_fill_px }}</div></li>
+        <li class="{{ '' if t.exit_filled_at else 'off' }}"><span class="w">{{ t.exit_filled_at|dhm if t.exit_filled_at else ('sell by ' ~ t.exit_deadline if t.exit_deadline else '—') }}</span><div>{{ 'Exited' if t.exit_filled_at else 'Exit planned' }}{{ ' · ' ~ t.exit_reason|replace('_',' ') if t.exit_reason }}</div></li>
+      </ul></div>
+    </div>
+    <div class="panel">
+      <div class="hd"><h3>Execution details</h3></div>
+      <div class="bd"><dl class="kv">
+        <dt>Client order ID</dt><dd>{{ t.id }}</dd>
+        <dt>Broker order ID</dt><dd>{{ t.entry_order_id or '—' }}</dd>
+        <dt>Limit price</dt><dd>{{ t.limit_px|money }}</dd>
+        <dt>Quantity</dt><dd>{{ t.qty or '—' }}</dd>
+        <dt>Size</dt><dd>{{ ('%.2f%%'|format(t.size_pct)) if t.size_pct else '—' }}</dd>
+        <dt>Source trust</dt><dd>{{ ('%.2f'|format(t.trust_at_entry)) if t.trust_at_entry is not none else '—' }}</dd>
+        <dt>AI cost</dt><dd>{{ ('$%.4f'|format(t.llm_cost_usd)) if t.llm_cost_usd else '—' }}</dd>
+        <dt>Conditions</dt><dd>v{{ t.conditions_version or '—' }}</dd>
+      </dl></div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+{% if t.entry_filled_at %}
+<script>
+window.addEventListener('DOMContentLoaded',function(){
+  if(!alChartDefaults())return;
+  fetch(alApi('/karthik/api/bars/{{ t.id }}')).then(function(r){return r.json();}).then(function(d){
+    document.getElementById('px-load').style.display='none';document.getElementById('px-note').textContent=d.note||'';
+    var pts=d.points||[];if(!pts.length){document.getElementById('px').parentNode.style.display='none';document.getElementById('px-note').textContent='Price history unavailable: '+(d.note||'no bars returned')+'.';return;}
+    function flat(v){return pts.map(function(){return v;});}
+    var ds=[{label:'Price',data:pts.map(function(p){return p.c;}),borderColor:'#4F5D6E',borderWidth:1.6,pointRadius:0,tension:.15}];
+    if(d.entry)ds.push({label:'Entry',data:flat(d.entry),borderColor:'#1F4FD8',borderWidth:1,borderDash:[4,3],pointRadius:0});
+    if(d.stop)ds.push({label:'Stop',data:flat(d.stop),borderColor:'#C4382E',borderWidth:1,borderDash:[4,3],pointRadius:0});
+    if(d.target)ds.push({label:'Target',data:flat(d.target),borderColor:'#0E8A5C',borderWidth:1,borderDash:[4,3],pointRadius:0});
+    if(d.exit)ds.push({label:'Exit',data:flat(d.exit),borderColor:'#8C99AA',borderWidth:1,borderDash:[2,2],pointRadius:0});
+    new Chart(document.getElementById('px'),{type:'line',data:{labels:pts.map(function(p){return p.t;}),datasets:ds},plugins:[alCrosshair],
+      options:{maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false}},scales:{x:{grid:{display:false},ticks:{maxTicksLimit:8,maxRotation:0}},y:{position:'right',ticks:{callback:function(v){return '$'+v.toFixed(2);}}}}}});
+  }).catch(function(){document.getElementById('px-load').style.display='none';document.getElementById('px-note').textContent='Price history unavailable.';});
+});
+</script>
+{% endif %}
+{% endblock %}

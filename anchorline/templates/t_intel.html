@@ -1,0 +1,65 @@
+{% extends "t_base.html" %}
+{% block title %}Market Intelligence{% endblock %}
+{% block body %}
+{% set stmap = {'pending_triage':('queued','pend'),'needs_content':('fetching','pend'),'triaged_out':('screened out','idle'),'prefiltered_out':('filtered','idle'),'duplicate':('duplicate','idle'),'candidate':('relevant','info'),'claimed':('analysing','gold'),'analysed':('analysed','ok'),'error':('error','rej')} %}
+{% set groups = {'triaged_out':'screened','prefiltered_out':'screened','duplicate':'screened','candidate':'screened|relevant','claimed':'screened|relevant','analysed':'screened|relevant','error':'screened'} %}
+<div class="ph1">
+  <div><div class="eyebrow">News and company filings</div><h1>Everything the system read</h1>
+    <div class="sub">Everything the system monitors: Alpaca/Benzinga news and SEC 8-K filings, with what the triage made of each item.</div></div>
+  <div class="seg">{% for k, lab in [('24h','24H'),('72h','72H'),('7d','7D'),('pilot','PILOT')] %}<a href="{{ link('/karthik/intel', w=k) }}" class="{{ 'on' if w == k }}">{{ lab }}</a>{% endfor %}</div>
+</div>
+{% set by_src = {} %}{% set by_ev = {} %}{% set by_st = {} %}
+{% for n in news %}{% set _ = by_src.update({n.source_name: by_src.get(n.source_name, 0) + 1}) %}{% if n.event_type %}{% set _ = by_ev.update({n.event_type: by_ev.get(n.event_type, 0) + 1}) %}{% endif %}{% set _ = by_st.update({n.status: by_st.get(n.status, 0) + 1}) %}{% endfor %}
+<div class="strip" style="margin-bottom:14px">
+  <div class="stat"><div class="l">Items</div><div class="v">{{ '{:,}'.format(news|length) }}</div><div class="s">{{ w|upper }} window{{ ' (latest 600)' if news|length >= 600 }}</div></div>
+  <div class="stat"><div class="l">SEC filings</div><div class="v">{{ news|selectattr('source','equalto','edgar')|list|length }}</div><div class="s">8-K event items</div></div>
+  <div class="stat"><div class="l">Relevant</div><div class="v cyanc">{{ (by_st.get('candidate',0) + by_st.get('claimed',0) + by_st.get('analysed',0)) }}</div><div class="s">company-specific</div></div>
+  <div class="stat"><div class="l">Queued</div><div class="v {{ 'warnc' if by_st.get('pending_triage',0) > 50 }}">{{ by_st.get('pending_triage',0) + by_st.get('needs_content',0) }}</div><div class="s">awaiting triage</div></div>
+  <div class="stat"><div class="l">Newest item</div><div class="v" style="font-size:17px">{{ news[0].published_at|ago if news else '—' }}</div><div class="s">fetched {{ fresh.news|ago }}</div></div>
+</div>
+
+<div class="grid g12">
+  <div class="c9 panel">
+    <div class="filters" data-for="news">
+      <input data-f="q" placeholder="Search headline, company…" style="width:220px">
+      <input data-f="tk" placeholder="Ticker" style="width:80px;text-transform:uppercase">
+      <select data-f="src"><option value="">All sources</option>{% for k in by_src|sort %}<option value="{{ k|lower }}">{{ k }}</option>{% endfor %}</select>
+      <select data-f="ev"><option value="">All event types</option>{% for k in by_ev|sort %}<option value="{{ k|lower }}">{{ k|replace('_',' ') }}</option>{% endfor %}</select>
+      <select data-f="st" id="stsel"><option value="">Any screening status</option><option value="screened">Screened</option><option value="relevant">Relevant</option>{% for k, vv in stmap.items() %}<option value="{{ k }}">{{ vv[0] }}</option>{% endfor %}</select>
+      <input data-f="pub_from" type="date" title="Published on or after">
+      <span class="cnt"></span>
+    </div>
+    <div class="tw" style="max-height:72vh;overflow:auto">
+    {% if news %}<table class="t"><thead><tr><th>Published (ET)</th><th>Source</th><th>Ticker</th><th>Headline</th><th>Event</th><th>Screening</th></tr></thead><tbody>
+    {% for n in news %}{% set tier = v.source_tier(n.source_name) %}{% set stv = stmap.get(n.status, (n.status, 'idle')) %}
+      <tr data-row="news" data-tk="{{ (n.ticker or '')|lower }}{% for s in n.symbols_list %}|{{ s|lower }}{% endfor %}" data-src="{{ (n.source_name or '')|lower }}" data-ev="{{ (n.event_type or '')|lower }}" data-st="{{ n.status }}|{{ groups.get(n.status, '') }}" data-pub="{{ (n.published_at or '')[:10] }}">
+        <td class="mono" style="white-space:nowrap">{{ n.published_at|dhm }}<div class="sub">{{ n.age_h }}h old</div></td>
+        <td style="white-space:nowrap">{{ n.source_name }}<div class="sub" title="Source credibility: {{ tier[0] }}">{% for i in range(3) %}<span style="display:inline-block;width:6px;height:6px;margin-right:2px;background:{{ 'var(--gold)' if i < tier[1] else 'var(--line)' }}"></span>{% endfor %} {{ tier[0] }}</div></td>
+        <td>{% if n.ticker %}<span class="tick box">{{ n.ticker }}</span>{% elif n.symbols_list %}<span class="mono mute" style="font-size:11px">{{ n.symbols_list[:3]|join(' ') }}</span>{% endif %}</td>
+        <td>{% if n.url %}<a href="{{ n.url }}" target="_blank" rel="noopener" style="color:var(--ink)">{{ n.headline }}</a>{% else %}{{ n.headline }}{% endif %}{% if n.status_reason %}<div class="sub">{{ n.status_reason|truncate(120) }}</div>{% endif %}</td>
+        <td>{% if n.event_type %}<span class="chip info">{{ n.event_type|replace('_',' ') }}</span>{% endif %}</td>
+        <td><span class="chip {{ stv[1] }}">{{ stv[0] }}</span></td></tr>
+    {% endfor %}</tbody></table>
+    {% else %}<div class="empty"><b>No items in this window</b>The think job pulls news every 3 minutes; try a longer window.</div>{% endif %}
+    </div>
+  </div>
+  <div class="c3 grid" style="gap:14px;align-content:start">
+    {% for title, d in [('By source', by_src), ('By event type', by_ev)] %}
+    <div class="panel"><div class="hd"><h3>{{ title }}</h3></div><div class="bd" style="display:grid;gap:7px">
+      {% set mx = (d.values()|max) if d else 1 %}
+      {% for k, n in d|dictsort(by='value', reverse=true) %}{% if loop.index <= 10 %}<div><div style="display:flex;justify-content:space-between;font-size:12px"><span>{{ k|replace('_',' ') }}</span><span class="mono">{{ n }}</span></div><div class="meter" style="margin-top:3px"><i style="width:{{ n / mx * 100 }}%;background:var(--cyan)"></i></div></div>{% endif %}
+      {% else %}<div class="note">No data.</div>{% endfor %}
+    </div></div>
+    {% endfor %}
+    <div class="panel"><div class="hd"><h3>Screening outcome</h3></div><div class="bd" style="display:grid;gap:6px">
+      {% for k, n in by_st|dictsort(by='value', reverse=true) %}<div style="display:flex;justify-content:space-between;font-size:12px"><span class="chip {{ stmap.get(k,(k,'idle'))[1] }}">{{ stmap.get(k,(k,''))[0] }}</span><span class="mono">{{ n }}</span></div>{% endfor %}
+    </div></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+var pre=new URLSearchParams(location.search).get('s');if(pre){document.getElementById('stsel').value=pre;}
+alFilter('news');
+</script>
+{% endblock %}

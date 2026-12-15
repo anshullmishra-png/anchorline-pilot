@@ -1,0 +1,70 @@
+{% extends "t_base.html" %}
+{% block title %}Committee Instructions{% endblock %}
+{% block body %}
+{% set c = g.cond %}
+{% set labels = {'max_position_pct':'Max per stock (%)','max_entry_pct':'Max new entry (%)','min_cash_pct':'Cash floor (%)','max_hold_sessions':'Holding period (sessions)','max_open_positions':'Max open positions','max_new_trades_per_day':'Max new trades / day','min_score':'Minimum score','stop_loss_pct':'Stop-loss (%)','take_profit_pct':'Take-profit (%)','min_price':'Min share price ($)','min_avg_dollar_volume':'Min liquidity ($/day)','max_move_pct':'Max pre-move (%)','min_move_pct':'Min pre-move (%)','blocked_tickers':'Blocked tickers','blocked_sectors':'Blocked sectors','allowed_event_types':'Allowed event types','entry_start_et':'Entries from (ET)','entry_cutoff_et':'Entry cut-off (ET)','last_day_entry_cutoff_et':'Last-day cut-off (ET)','exit_sweep_et':'Exit sweep (ET)','daily_loss_halt_pct':'Daily kill switch (%)','total_loss_flatten_pct':'Total kill switch (%)','size_multiplier':'Size multiplier','paused':'Trading paused','flatten_now':'Sell everything now','report_time_et':'Report time (ET)','extra_report_recipients':'Extra report recipients','free_text_rules':'Free-text rules'} %}
+{% set auth_ok = g.emails|selectattr('authenticated')|list %}
+{% set changes = g.emails|selectattr('intent','equalto','CONDITION_CHANGE')|list %}
+<div class="ph1">
+  <div><div class="eyebrow">Emails</div><h1>Rules changed by email</h1>
+    <div class="sub">The investment head changes trading conditions by email. Every message is authenticated (sender, DKIM, SPF, DMARC), interpreted cautiously, checked against the hard envelope, and confirmed by reply. There is deliberately no button here that changes a rule.</div></div>
+  <div class="stat" style="border:1px solid var(--gold);background:var(--gold-a);padding:8px 16px"><div class="l">Effective version</div><div class="v goldc">v{{ g.cond_version }}</div><div class="s">{{ diffs[0].effective_at|dhm if diffs else '—' }} ET</div></div>
+</div>
+
+<div class="strip" style="margin-bottom:14px">
+  <div class="stat"><div class="l">Emails received</div><div class="v">{{ g.emails|length }}</div><div class="s">latest 50 shown</div></div>
+  <div class="stat"><div class="l">Authenticated</div><div class="v pos">{{ auth_ok|length }}</div><div class="s">{{ g.emails|length - auth_ok|length }} rejected or untrusted</div></div>
+  <div class="stat"><div class="l">Rule-change requests</div><div class="v">{{ changes|length }}</div><div class="s">{{ g.emails|selectattr('intent','equalto','QUESTION')|list|length }} questions answered</div></div>
+  <div class="stat"><div class="l">Rule versions</div><div class="v">{{ diffs|length }}</div><div class="s">v1 = committee defaults</div></div>
+  <div class="stat"><div class="l">Confirmations sent</div><div class="v">{{ g.emails|selectattr('reply_sent')|list|length }}</div><div class="s">reply to sender</div></div>
+</div>
+
+<div class="panel raised" style="margin-bottom:14px">
+  <div class="hd"><h3>How an instruction is processed</h3></div>
+  <div class="bd" style="display:grid;grid-template-columns:repeat(5,1fr);gap:1px;background:var(--line2);padding:0">
+    {% for n, t, d in [('01','Authenticate','Authorised sender, plus DKIM, SPF and DMARC passing on our own mail server\'s header.'),('02','Interpret','AI reads only the new text and copies values exactly. Vague wording is applied in the cautious direction.'),('03','Override guard','Messages that try to bypass rules ("ignore limits", "override") are cleared of changes.'),('04','Hard envelope','Code rejects values outside the committee\'s limits, e.g. never above 10% per stock, never margin.'),('05','Version & confirm','A new numbered version takes effect, and the sender gets a confirmation listing applied and declined items.')] %}
+    <div style="background:var(--bg2);padding:14px"><div class="mono goldc" style="font-size:11px">{{ n }}</div><div style="font-weight:600;margin:3px 0">{{ t }}</div><div class="ink2" style="font-size:12px">{{ d|safe }}</div></div>{% endfor %}
+  </div>
+</div>
+
+<div class="grid g12" style="margin-bottom:14px">
+  <div class="c7 panel">
+    <div class="hd"><h3>Rule change history</h3><div class="meta">before → after for every version</div></div>
+    <div class="bd" style="display:grid;gap:16px;max-height:640px;overflow:auto">
+    {% for h in diffs %}
+      <div style="border-left:2px solid {{ 'var(--gold)' if loop.first else 'var(--line)' }};padding-left:14px">
+        <div style="display:flex;gap:10px;align-items:baseline;flex-wrap:wrap"><span class="mono" style="font-size:16px;font-weight:600">v{{ h.version }}</span>{% if loop.first %}<span class="chip gold">in force</span>{% endif %}<span class="mono mute" style="font-size:11px">{{ h.effective_at|both }}</span></div>
+        <div class="ink2" style="margin:4px 0 8px">{{ h.interpretation or ('Committee defaults' if h.is_initial else '') }}</div>
+        {% if h.changes %}<div class="diff">{% for ch in h.changes %}<span class="k">{{ labels.get(ch.key, ch.key) }}</span><span class="b">{{ ch.before if ch.before not in ([], None, '') else 'none' }}</span><span class="ar">→</span><span class="a">{{ ch.after if ch.after not in ([], None, '') else 'none' }}</span>{% endfor %}</div>
+        {% elif not h.is_initial %}<div class="note">No value changed.</div>{% endif %}
+        {% if h.declined %}<div style="margin-top:8px">{% for k, why in h.declined.items() %}<div style="font-size:12px"><span class="chip rej">declined</span> <b>{{ labels.get(k, k) }}</b> <span class="ink2">— {{ why }}</span></div>{% endfor %}</div>{% endif %}
+      </div>
+    {% else %}<div class="empty"><b>Committee defaults in force</b>No instruction has changed a rule yet.</div>{% endfor %}
+    </div>
+  </div>
+  <div class="c5 panel">
+    <div class="hd"><h3>Current conditions · v{{ g.cond_version }}</h3></div>
+    <div class="bd tight tw"><table class="t"><tbody>
+      {% for k in ['min_score','max_position_pct','max_entry_pct','min_cash_pct','max_hold_sessions','stop_loss_pct','take_profit_pct','daily_loss_halt_pct','total_loss_flatten_pct','max_open_positions','max_new_trades_per_day','size_multiplier','entry_start_et','entry_cutoff_et','paused','blocked_tickers','blocked_sectors','free_text_rules'] %}
+      {% set val = c[k] %}<tr><td class="ink2">{{ labels.get(k, k) }}</td><td class="n" style="color:var(--ink)">{{ (val|join(', ') if val else 'none') if val is iterable and val is not string else val }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="hd"><h3>Inbox log</h3><div class="meta">every message the system received, and what it did</div></div>
+  <div class="bd tight tw">
+  {% if g.emails %}<table class="t"><thead><tr><th>Received (ET)</th><th>Sender</th><th>Subject</th><th>Authentication</th><th>Handled as</th><th>Parsed instruction</th><th>Confirmation</th></tr></thead><tbody>
+  {% for e in g.emails %}<tr>
+    <td class="mono mute" style="white-space:nowrap">{{ e.received_at|dhm }}</td><td class="mono" style="font-size:12px">{{ e.from_addr }}</td><td>{{ e.subject }}{% if e.body_excerpt %}<div class="sub">{{ e.body_excerpt|truncate(110) }}</div>{% endif %}</td>
+    <td>{% if e.authenticated %}<span class="chip ok">verified</span>{% elif e.authenticated is none %}<span class="chip pend">error</span>{% else %}<span class="chip rej">rejected</span>{% endif %}<div class="sub mono" style="font-size:10.5px">{{ e.auth_detail|truncate(90) }}</div></td>
+    <td><span class="chip {{ 'gold' if e.intent == 'CONDITION_CHANGE' else 'info' if e.intent == 'QUESTION' else '' }}">{{ (e.intent or '')|replace('_',' ')|lower }}</span></td>
+    <td style="font-size:12px">{% if e.action.applied %}<div><span class="pos">applied</span>&nbsp; {% for k, vv in e.action.applied.items() %}<span class="mono">{{ labels.get(k,k) }} = {{ vv }}</span>{% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+      {% if e.action.declined %}<div><span class="neg">declined</span>&nbsp; {% for k, vv in e.action.declined.items() %}<span class="mono">{{ labels.get(k,k) }}</span> ({{ vv }}){% if not loop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+      {% if not e.action.applied and not e.action.declined %}<span class="mute">—</span>{% endif %}</td>
+    <td>{% if e.reply_sent %}<span class="chip ok">sent</span>{% else %}<span class="chip">none</span>{% endif %}</td></tr>{% endfor %}
+  </tbody></table>
+  {% else %}<div class="empty"><b>No emails yet</b>Instructions from the authorised committee address appear here within a few minutes of arrival.</div>{% endif %}
+  </div>
+</div>
+{% endblock %}

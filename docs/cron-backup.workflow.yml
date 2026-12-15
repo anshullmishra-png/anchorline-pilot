@@ -1,0 +1,43 @@
+name: cron-backup
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch: {}
+concurrency:
+  group: cron-loop
+  cancel-in-progress: false
+permissions:
+  actions: write   # lets each run queue the next one
+  contents: read
+jobs:
+  loop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    env:
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      APP_URL: https://anchorline-pilot-beta.vercel.app
+    steps:
+      - name: tick loop
+        run: |
+          end=$((SECONDS + 19800))
+          i=0
+          while [ $SECONDS -lt $end ]; do
+            if [ $((i % 2)) -eq 0 ]; then
+              curl -sS -m 70 -o /dev/null -w "fast %{http_code}\n" -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/fast" &
+            else
+              curl -sS -m 70 -o /dev/null -w "analyse %{http_code}\n" -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/analyse" &
+            fi
+            if [ $((i % 3)) -eq 0 ]; then
+              curl -sS -m 70 -o /dev/null -w "think %{http_code}\n" -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/think" &
+            fi
+            i=$((i + 1))
+            sleep 60
+          done
+          wait
+      - name: queue the next run
+        # GitHub's schedule trigger can stall for hours on new repos, so each run starts its successor;
+        # the concurrency group above queues it until this one finishes
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run cron-backup -R "${{ github.repository }}" --ref main

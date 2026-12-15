@@ -1,0 +1,35 @@
+{% macro voyage_chart(v, start_label, labels=true) %}{% if v %}
+    <div class="voyage" role="img" aria-label="The pilot so far: our portfolio and the S&P 500 day by day, with every buy and sell marked">
+      <div class="vlegend"><span><i style="background:var(--signal)"></i>Anchorline</span><span><i style="background:var(--sky);opacity:.75"></i>S&amp;P 500</span>
+        <span><span class="pk" style="background:#fff"></span>Bought</span><span><span class="pk" style="background:var(--upn)"></span>Sold at a profit</span><span><span class="pk" style="background:var(--downn)"></span>Sold at a loss</span></div>
+      <svg viewBox="0 -26 {{ v.w }} {{ v.h + 40 }}">
+        <defs>
+          <linearGradient id="vg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#FFC23D" stop-opacity=".26"/><stop offset="1" stop-color="#FFC23D" stop-opacity="0"/></linearGradient>
+          <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+          <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="rgba(255,255,255,.05)" stroke-width="3"/></pattern>
+        </defs>
+        {% for d in v.days %}
+          {% if d.state == 'next' %}<rect x="{{ d.x }}" y="-26" width="{{ d.w }}" height="{{ v.h + 40 }}" fill="url(#hatch)"/>{% endif %}
+          {% if d.state == 'today' %}<rect x="{{ d.x }}" y="-26" width="{{ d.w }}" height="{{ v.h + 40 }}" fill="rgba(255,255,255,.035)"/>{% endif %}
+          {% if not loop.first %}<line x1="{{ d.x }}" x2="{{ d.x }}" y1="-26" y2="{{ v.h + 14 }}" stroke="rgba(255,255,255,.12)"/>{% endif %}
+        {% endfor %}
+        <line x1="0" x2="{{ v.w }}" y1="{{ v.base_y }}" y2="{{ v.base_y }}" stroke="rgba(255,255,255,.22)" stroke-dasharray="3 5"/>
+        <text x="{{ v.w - 6 }}" y="{{ v.base_y - 7 }}" text-anchor="end" fill="rgba(201,216,238,.75)" style="font:500 11.5px var(--body)">Start {{ start_label }}</text>
+        {% if v.spy %}<path d="{{ v.spy }}" fill="none" stroke="#8DB4EA" stroke-opacity=".75" stroke-width="2" stroke-dasharray="6 5" stroke-linejoin="round"/>{% endif %}
+        {% if v.area %}<path id="usArea" d="{{ v.area }}" fill="url(#vg)"/>{% endif %}
+        <path id="usLine" d="{{ v.us }}" fill="none" stroke="#FFC23D" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+        <path id="usPulse" d="{{ v.us }}" fill="none" stroke="#FFF4CC" stroke-width="4" stroke-linecap="round" filter="url(#glow)" opacity="0"/>
+        <circle id="usHead" r="6" fill="#FFF4CC" filter="url(#glow)" opacity="0"/>
+        <circle class="ripple" cx="{{ v.end.x }}" cy="{{ v.end.y }}" r="6" fill="none" stroke="#FFC23D" stroke-width="2"/><circle class="ripple r2" cx="{{ v.end.x }}" cy="{{ v.end.y }}" r="6" fill="none" stroke="#FFC23D" stroke-width="2"/><circle cx="{{ v.end.x }}" cy="{{ v.end.y }}" r="5" fill="#FFC23D"/>
+        {% for pin in v.pins %}
+          <g class="pin" style="--i:{{ loop.index0 }}">{% if labels %}<title>{{ pin.title }}</title>{% endif %}
+            <circle cx="{{ pin.x }}" cy="{{ pin.y }}" r="5.5" fill="{{ '#FFFFFF' if pin.kind == 'buy' else ('#53D9A2' if pin.kind == 'win' else '#FF8E7E') }}" stroke="#0B1F3A" stroke-width="2"/>
+            {% if labels %}<text class="pin-label" x="{{ pin.x }}" y="{{ pin.y - 12 if pin.kind == 'buy' else pin.y + 22 }}" text-anchor="middle">{{ pin.label }}</text>{% endif %}
+          </g>
+        {% endfor %}
+      </svg>
+      <div class="dayx" style="grid-template-columns:repeat({{ v.days|length }},1fr)">
+        {% for d in v.days %}<div class="{{ d.state }}"><b>{{ d.d.strftime('%a') }}{% if d.state == 'today' %} · {{ 'live' if d.when == 'live' else 'tonight' }}{% endif %}</b>{{ d.d.strftime('%d %b') }}</div>{% endfor %}
+      </div>
+    </div>
+{% endif %}{% endmacro %}

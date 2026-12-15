@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Anchorline · Investment head{% endblock %}
+{% block body %}
+{% set a = g.account %}{% set p = g.pilot %}
+<div class="kpis">
+  <div class="kpi"><div class="l">Portfolio value</div><div class="v">{{ a.equity|money }}</div></div>
+  <div class="kpi"><div class="l">Since start</div><div class="v {{ 'pos' if a.pilot_ret_pct >= 0 else 'neg' }}">{{ a.pilot_ret_pct|pct }}</div></div>
+  <div class="kpi"><div class="l">S&amp;P 500 (SPY) same period</div><div class="v">{{ p.spy_ret_pct|pct }}</div></div>
+  <div class="kpi"><div class="l">Completed trades</div><div class="v">{{ p.completed }} / {{ p.target }}</div></div>
+  <div class="kpi"><div class="l">Open · pending</div><div class="v">{{ p.open }} · {{ p.pending }}</div></div>
+  <div class="kpi"><div class="l">Cash</div><div class="v">{{ '%.1f'|format(a.cash_pct) }}%</div></div>
+  <div class="kpi"><div class="l">Max drawdown</div><div class="v">{{ '%.2f'|format(p.max_drawdown_pct) }}%</div></div>
+  <div class="kpi"><div class="l">Rule breaches</div><div class="v {{ 'pos' if p.breaches == 0 else 'neg' }}">{{ p.breaches }}</div></div>
+</div>
+
+<div class="card"><h2>Portfolio vs S&amp;P 500</h2>{% include "_chart.html" %}
+<p class="note">Daily closing values; "Now" is live{% if not a.live %} (broker unreachable, showing last snapshot){% endif %}.</p></div>
+
+<div class="card"><h2>Open positions</h2><div class="scroll"><table>
+<tr><th>Ticker</th><th>Bought</th><th>Weight</th><th>Unrealised</th><th>Stop / target</th><th>Sell by</th><th>Status</th></tr>
+{% for t in g.open %}<tr><td><b>{{ t.ticker }}</b></td><td>{{ t.entry_at_txt }} @ {{ t.entry_fill_px|money }}</td>
+<td>{{ '%.1f'|format(t.weight_pct or 0) }}%</td><td class="{{ 'pos' if (t.unrealized_pl or 0) >= 0 else 'neg' }}">{{ t.unrealized_pl|money }} ({{ t.unrealized_pct|pct }})</td>
+<td>{{ t.stop_px|money }} / {{ t.target_px|money }}</td><td>{{ t.exit_deadline }} 15:30 ET</td><td><span class="chip">{{ t.status }}</span></td></tr>
+{% else %}<tr><td colspan="7" class="note">No open positions.</td></tr>{% endfor %}
+</table></div></div>
+
+<div class="card"><h2>Every trade and its reason</h2><div class="scroll"><table>
+<tr><th>Ticker</th><th>Status</th><th>Entry</th><th>Exit</th><th>Size</th><th>P&amp;L</th><th>Return · vs SPY</th><th>Score</th><th>Source</th></tr>
+{% for t in g.trades|reverse if t.status in ('closed','open','exiting','submitted','submitting','unfilled') %}
+<tr><td><b>{{ t.ticker }}</b></td><td><span class="chip">{{ t.status }}</span>{% if t.exit_reason %}<br><span class="note">{{ t.exit_reason }}</span>{% endif %}</td>
+<td>{{ t.entry_at_txt }}<br>{{ t.entry_fill_px|money }}</td><td>{{ t.exit_at_txt }}<br>{{ t.exit_fill_px|money }}</td>
+<td>{{ t.qty or '' }} sh<br>{{ '%.1f'|format(t.size_pct or 0) }}%</td>
+<td class="{{ 'pos' if (t.pnl_usd or 0) >= 0 else 'neg' }}">{{ t.pnl_usd|money }}</td>
+<td>{{ t.ret_pct|pct }} · {{ t.abnormal_ret_pct|pct }}</td><td>{{ t.score_total }}</td><td>{{ t.source_name }}<br><span class="note">trust {{ '%.2f'|format(t.trust_at_entry or 0) }}</span></td></tr>
+<tr><td colspan="9"><details><summary>Why — {{ t.headline|truncate(110) }}</summary>
+<p>{{ t.thesis }}</p><blockquote>“{{ t.quote }}”</blockquote>
+<p>News: <a href="{{ t.source_url }}" target="_blank" rel="noopener">{{ t.source_url|truncate(90) }}</a> · published {{ t.published_txt }} · trade id <code>{{ t.id }}</code> (Alpaca client order id) · conditions v{{ t.conditions_version }}</p>
+{% if t.scores %}<p class="note">Rubric: materiality {{ t.scores.materiality }}/25 ({{ t.scores.materiality_why }}); surprise {{ t.scores.surprise }}/20 ({{ t.scores.surprise_why }}); source {{ t.scores.source_quality }}/15; mechanism {{ t.scores.mechanism }}/15 ({{ t.scores.mechanism_why }}); price/volume {{ t.scores.price_volume }}/15; risk {{ t.scores.risk_penalty }} ({{ t.scores.risk_penalty_why }})</p>{% endif %}
+</details></td></tr>
+{% else %}<tr><td colspan="9" class="note">No trades yet.</td></tr>{% endfor %}
+</table></div></div>
+
+<div class="card"><h2>Ideas rejected or waiting (last 24 h)</h2><div class="scroll"><table>
+<tr><th>When</th><th>Ticker</th><th>Stage</th><th>Score</th><th>Why not</th><th>News</th></tr>
+{% for t in (g.waiting + g.rejected)[:60] %}<tr><td>{{ t.created_at|et }}</td><td>{{ t.ticker }}</td><td>{{ t.stage or t.status }}</td><td>{{ t.score_total or '' }}</td><td>{{ t.reject_reason }}</td><td><a href="{{ t.source_url }}" target="_blank" rel="noopener">link</a></td></tr>
+{% else %}<tr><td colspan="6" class="note">Nothing in the last 24 hours.</td></tr>{% endfor %}
+</table></div>
+<p class="note">News screened in last 24 h: {% for k, v in g.news_counts.items() %}{{ k }} {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</p></div>
+
+<div class="card"><h2>Cost of running the system, per day</h2><div class="scroll"><table>
+<tr><th>Day (US Eastern)</th><th>AI calls</th><th>AI cost</th><th>Hosting/data</th><th>Total</th></tr>
+{% for c in g.cost_by_day|reverse %}<tr><td>{{ c.day }}</td><td>{{ c.calls }}</td><td>{{ '$%.4f'|format(c.llm_usd) }}</td><td>{{ '$%.2f'|format(c.hosting_usd) }}</td><td><b>{{ '$%.4f'|format(c.total_usd) }}</b></td></tr>
+{% else %}<tr><td colspan="5" class="note">No costs recorded yet.</td></tr>{% endfor %}
+</table></div><p class="note">Every AI call is logged with model, tokens and prompt version. Alpaca paper account and SEC EDGAR are free.</p></div>
+
+<div class="card"><h2>Source trust (learning from closed trades)</h2><div class="scroll"><table>
+<tr><th>Source</th><th>Trust now</th><th>Started at</th><th>Wins / losses (incl. prior)</th></tr>
+{% for s in g.trust %}<tr><td>{{ s.source }}</td><td><b>{{ '%.2f'|format(s.trust) }}</b></td><td>{{ '%.2f'|format(s.prior) }}</td><td>{{ '%.0f'|format(s.alpha) }} / {{ '%.0f'|format(s.beta) }}</td></tr>
+{% else %}<tr><td colspan="4" class="note">No sources scored yet.</td></tr>{% endfor %}
+</table></div>
+<p class="note">After each trade closes, the source gains trust if the stock beat the S&amp;P 500 by more than 0.25% over the holding period and loses trust if it lagged by more than 0.25%. Trust is bounded 0.30–0.90 and scales position size (0.8×–1.2×). It never changes the risk rules.</p>
+{% if g.trust_updates %}<details><summary>Update history</summary><ul>{% for u in g.trust_updates %}<li>{{ u.created_at|et }} · {{ u.source }} {{ '%.2f'|format(u.before) }} → {{ '%.2f'|format(u.after) }} ({{ u.outcome }}, {{ u.trade_id }}, {{ u.abnormal_ret_pct|pct }})</li>{% endfor %}</ul></details>{% endif %}
+</div>
+
+<div class="card"><h2>Conditions in force and change history</h2>
+{% set c = g.cond %}
+<p>Version <b>{{ g.cond_version }}</b>: max {{ c.max_position_pct }}% per stock (new ≤{{ c.max_entry_pct }}%) · cash ≥{{ c.min_cash_pct }}% · hold ≤{{ c.max_hold_sessions }} sessions · stop {{ c.stop_loss_pct }}% / target {{ c.take_profit_pct }}% · min score {{ c.min_score }} · entries {{ c.entry_start_et }}–{{ c.entry_cutoff_et }} ET · {{ 'PAUSED' if c.paused else 'active' }}
+{% if c.blocked_tickers %} · blocked {{ c.blocked_tickers|join(', ') }}{% endif %}{% if c.blocked_sectors %} · blocked sectors {{ c.blocked_sectors|join(', ') }}{% endif %}{% if c.free_text_rules %} · rules: {{ c.free_text_rules|join('; ') }}{% endif %}</p>
+<div class="scroll"><table><tr><th>Version</th><th>Effective</th><th>Instruction as understood</th><th>Declined</th></tr>
+{% for h in g.conditions_history %}<tr><td>v{{ h.version }}</td><td>{{ h.effective_at|both }}</td><td>{{ h.interpretation }}</td><td>{% for k, v in h.declined.items() %}{{ k }}: {{ v }}<br>{% endfor %}</td></tr>{% endfor %}
+</table></div></div>
+
+<div class="card"><h2>Emails received</h2><div class="scroll"><table>
+<tr><th>Received</th><th>From</th><th>Subject</th><th>Verified</th><th>Handled as</th><th>Action</th></tr>
+{% for e in g.emails %}<tr><td>{{ e.received_at|et }}</td><td>{{ e.from_addr }}</td><td>{{ e.subject }}</td><td>{{ '✔' if e.authenticated else '✘' }}<br><span class="note">{{ e.auth_detail }}</span></td><td>{{ e.intent }}</td>
+<td class="note">{% if e.action.applied %}applied {{ e.action.applied }}{% endif %}{% if e.action.declined %}; declined {{ e.action.declined|list }}{% endif %}{% if e.reply_sent %}; replied{% endif %}</td></tr>
+{% else %}<tr><td colspan="6" class="note">No emails yet.</td></tr>{% endfor %}
+</table></div></div>
+
+<div class="card"><h2>System health</h2>
+<ul>{% for j, r in g.jobs.items() %}<li>{{ j }} job last ran {{ r.finished_at|both }} — {{ 'ok' if r.ok else 'with errors' }}</li>{% else %}<li class="note">No job runs yet.</li>{% endfor %}</ul>
+{% if g.events %}<details><summary>Events (last 24 h)</summary><ul>{% for e in g.events %}<li class="{{ 'neg' if e.level in ('error','breach') else ('warn' if e.level == 'warn' else '') }}">{{ e.at|et }} [{{ e.level }}] {{ e.kind }}: {{ e.message|truncate(300) }}</li>{% endfor %}</ul></details>{% endif %}
+</div>
+{% endblock %}

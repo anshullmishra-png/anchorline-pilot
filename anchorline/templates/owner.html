@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#0B1F3A">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Owner summary · Anchorline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+{% include "_ov_css.html" %}
+</head>
+<body>
+{% set a = g.account %}{% set p = g.pilot %}{% set c = g.cond %}
+{% set diff = (a.pilot_ret_pct - p.spy_ret_pct) if p.spy_ret_pct is not none else none %}
+{% set todays = days|selectattr('state','equalto','today')|list %}
+{% set down = services|selectattr('state','equalto','down')|list|length %}
+{% set unreal = g.open|map(attribute='unrealized_pl')|select|sum %}
+{% set wins = g.closed_all|selectattr('abnormal_ret_pct')|selectattr('abnormal_ret_pct', 'gt', 0)|list|length %}
+{% set view = "owner" %}{% include "_ov_bar.html" %}
+
+<section class="band" aria-labelledby="headline">
+  <div class="wrap">
+    <div class="band-top">
+      <div>
+        <div class="kicker">
+          {% if down %}<span class="state att"><i></i>{{ down }} service{{ '' if down == 1 else 's' }} need a look</span>{% else %}<span class="state"><i></i>All systems running</span>{% endif %}
+          <span>Summary for Mr Anand</span>
+          <span>{% if todays %}Trading day {{ days.index(todays[0]) + 1 }} of {{ days|length }}{{ ', live now' if todays[0].when == 'live' else ', opens 8 pm IST' }}{% elif countdown.ended %}Pilot finished{% else %}No trading today{% endif %}</span>
+        </div>
+        <div class="lede" style="margin:0 0 6px">Portfolio value</div>
+        {% set val = a.equity|money %}
+        <h1 class="headline money odo" id="headline" aria-label="{{ val }}">{% for ch in val %}{% if ch in '0123456789' %}<span class="oc" aria-hidden="true" style="--n:{{ ch }};--i:{{ loop.index0 }}"><span>{% for k in range(2) %}{% for dgt in range(10) %}{{ dgt }}<br>{% endfor %}{% endfor %}</span></span>{% else %}<span aria-hidden="true">{{ ch }}</span>{% endif %}{% endfor %}</h1>
+        <p class="lede"><span class="{{ 'upn' if a.pilot_pnl >= 0 else 'downn' }}"><b>{{ a.pilot_pnl|spnl }} ({{ a.pilot_ret_pct|pct }})</b></span> since the pilot started with {{ p.start_equity|usd0 }}. Paper money at real prices, so nothing real is at risk.</p>
+      </div>
+      <div class="score" aria-label="Our return against the S&P 500">
+        <div class="lab">{{ 'Ahead of' if (diff or 0) >= 0 else 'Behind' }} the S&amp;P 500</div>
+        <div class="big {{ 'neg' if (diff or 0) < 0 }}"><span data-count="{{ diff or 0 }}" data-dec="2" data-sign="1">{{ '%+.2f'|format(diff or 0) }}</span><small>points</small></div>
+        <dl>
+          <dt>Anchorline</dt><dd class="{{ 'upn' if a.pilot_ret_pct > 0 else ('downn' if a.pilot_ret_pct < 0 else '') }}">{{ '%+.2f'|format(a.pilot_ret_pct) }}%</dd>
+          <dt>S&amp;P 500</dt><dd class="{{ 'upn' if (p.spy_ret_pct or 0) > 0 else ('downn' if (p.spy_ret_pct or 0) < 0 else '') }}">{{ p.spy_ret_pct|pct }}</dd>
+          <dt>Trades done</dt><dd>{{ p.completed }} of {{ p.target }}</dd>
+          <dt>Cash</dt><dd>{{ '%.0f'|format(a.cash_pct) }}%</dd>
+        </dl>
+      </div>
+    </div>
+    {% set vals = (daybars|selectattr('us','ne',none)|map(attribute='us')|map('abs')|list) + (daybars|selectattr('spy','ne',none)|map(attribute='spy')|map('abs')|list) %}
+    {% set mx = [vals|max if vals else 0, 0.5]|max %}
+    <div class="daybars" aria-label="How each trading day went, our return against the S&amp;P 500">
+      <div class="vlegend"><span><i style="background:var(--signal)"></i>Anchorline that day</span><span><i style="background:var(--sky)"></i>S&amp;P 500 that day</span></div>
+      <div class="db-grid" style="grid-template-columns:repeat({{ daybars|length }},minmax(0,1fr))">
+        {% for b in daybars %}
+        <div class="db-day {{ b.state }}" style="--d:{{ loop.index0 }}">
+          <div class="db-plot"><span class="zero"></span>
+            {% for key, cls in [('us','us'),('spy','spy')] %}{% set v = b[key] %}{% if v is not none %}
+            <span class="dbar {{ cls }} {{ 'neg' if v < 0 }}" style="--h:{{ [ (v|abs) / mx * 100, 1.5]|max|round(1) }}%"><em>{{ '%+.2f'|format(v) }}%</em></span>{% endif %}{% endfor %}
+            {% if b.state == 'next' %}<span class="tocome">To come</span>{% endif %}
+          </div>
+          <div class="db-lab"><b>{{ b.d.strftime('%a') }}{% if b.state == 'today' %} · {{ 'live' if todays and todays[0].when == 'live' else 'tonight' }}{% endif %}</b>{{ b.d.strftime('%d %b') }}</div>
+          <div class="db-verdict">{% if b.us is not none and b.spy is not none %}{% set dd = b.us - b.spy %}<span class="{{ 'upn' if dd >= 0 else 'downn' }}">{{ 'Beat' if dd >= 0 else 'Behind' }} by {{ '%.2f'|format(dd|abs) }}</span>{% elif b.state == 'next' %}&nbsp;{% else %}No data{% endif %}</div>
+        </div>{% endfor %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<main class="wrap">
+  <section class="sec" aria-labelledby="g-h">
+    <div class="sh"><h2 id="g-h">The pilot at a glance</h2></div>
+    <p class="sp">The four things the committee will judge at the end of the week. It needs {{ p.target }} completed trades, but never at the cost of a weak one.</p>
+    <div class="glance">
+      {% set done = [p.completed / p.target * 100, 100]|min %}
+      <div class="gl-card">
+        <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" fill="none" stroke="#EEF1F5" stroke-width="10"/>
+          <circle cx="50" cy="50" r="42" fill="none" stroke="#1F4FD8" stroke-width="10" stroke-linecap="round" stroke-dasharray="{{ (done / 100 * 263.9)|round(1) }} 264" transform="rotate(-90 50 50)"/>
+          <text x="50" y="49" text-anchor="middle" class="ring-n">{{ p.completed }}</text><text x="50" y="66" text-anchor="middle" class="ring-s">of {{ p.target }}</text></svg>
+        <div><div class="gl-l">Trades completed</div><div class="gl-s">{{ p.open }} open now, {{ countdown.left_after_today }} trading day{{ '' if countdown.left_after_today == 1 else 's' }} left.</div></div>
+      </div>
+      <div class="gl-card">
+        <div class="gl-big">{{ '—' if p.hit_rate is none else '%.0f%%'|format(p.hit_rate) }}</div>
+        <div><div class="gl-l">Beat the market</div><div class="gl-s">{% if p.completed %}{{ wins }} of {{ p.completed }} closed trades did better than the S&amp;P 500 over the same days.{% else %}Shown once the first trade closes.{% endif %}</div></div>
+      </div>
+      {% set dip = (p.max_drawdown_pct|abs) %}
+      <div class="gl-card">
+        <div class="gl-big {{ 'down' if p.max_drawdown_pct < 0 }}">{{ '%.2f'|format(p.max_drawdown_pct) }}%</div>
+        <div><div class="gl-l">Worst dip so far</div><div class="gl-s">Everything is sold automatically at −{{ c.total_loss_flatten_pct }}%.</div>
+          <span class="meter" style="margin-top:10px"><b class="{{ 'downb' if dip > c.total_loss_flatten_pct / 2 else 'upb' }}" style="width:{{ [[dip / c.total_loss_flatten_pct * 100, 2]|max, 100]|min }}%"></b></span></div>
+      </div>
+      <div class="gl-card">
+        <div class="gl-big {{ 'up' if p.breaches == 0 else 'down' }}">{{ p.breaches }}</div>
+        <div><div class="gl-l">Rule breaches</div><div class="gl-s">{{ 'Every order stayed inside the committee\'s limits.' if p.breaches == 0 else 'See the safety rules in the main dashboard.' }}</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec duo">
+    <div class="book">
+      <h3>Best and worst trade</h3>
+      <p class="sp">Results of completed trades, each sold within {{ c.max_hold_sessions }} trading days.</p>
+      {% if p.best %}
+      <ul class="calls">
+        {% for lab, t in [('Best', p.best), ('Worst', p.worst)] if t %}<li>
+          <span class="t">{{ t.ticker }}</span>
+          <span><span class="sc {{ 'up' if (t.pnl_usd or 0) >= 0 else 'down' }}">{{ t.pnl_usd|spnl }}</span> <span class="sc"><small>{{ t.ret_pct|pct }}</small></span></span>
+          <span class="rs"><b>{{ lab }} trade</b>{{ t.company or t.ticker }}, sold by {{ (t.exit_reason or 'exit')|replace('_',' ') }}</span></li>{% endfor %}
+      </ul>
+      {% else %}<p class="sp" style="margin:0">No trade has closed yet. The first result appears here as soon as one does.</p>{% endif %}
+    </div>
+    <div class="book">
+      <h3>Where the result comes from</h3>
+      <p class="sp">Profit already locked in, profit still open, and how much is held back.</p>
+      <dl class="facts">
+        <dt>Locked in by closed trades</dt><dd class="{{ 'up' if p.realized_pnl >= 0 else 'down' }}">{{ p.realized_pnl|spnl }}</dd>
+        <dt>Still open, on {{ g.open|length }} stock{{ '' if g.open|length == 1 else 's' }}</dt><dd class="{{ 'up' if unreal >= 0 else 'down' }}">{{ unreal|spnl }}</dd>
+        <dt>Invested now</dt><dd>{{ '%.0f'|format(100 - a.cash_pct) }}%</dd>
+        <dt>Kept in cash (at least {{ c.min_cash_pct|round|int }}%)</dt><dd>{{ a.cash|usd0 }}</dd>
+      </dl>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="ask">
+      <div class="tl">Your question</div>
+      <h3>Why not put everything into the hottest stock each day?</h3>
+      <p>The system does chase the strongest news, and buys bigger when the story is stronger. But one wrong call on an all-in bet could wipe out the portfolio, and that is the committee's biggest fear. So the bet is spread and capped:</p>
+      <div class="ask-facts">
+        <div><b>{{ c.max_position_pct|round|int }}%</b><span>most in any one stock</span></div>
+        <div><b>{{ c.min_cash_pct|round|int }}%</b><span>always kept in cash</span></div>
+        <div><b>{{ c.max_hold_sessions }} days</b><span>longest any stock is held</span></div>
+        <div><b>−{{ c.stop_loss_pct|round|int }}%</b><span>automatic sell on a bad trade</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" aria-labelledby="run-h">
+    <div class="sh"><h2 id="run-h">Running the system</h2><a href="{{ link('/karthik/system') }}">System details</a></div>
+    <p class="sp">It runs on its own through the US night, with nobody pressing a button.</p>
+    <div class="lims">
+      <div class="gauge"><div class="gv" style="margin-top:0">{{ '$%.2f'|format(ai_total) }}</div><div class="gl">AI spend so far</div><div class="gs">All AI calls. Hosting and data are free.</div></div>
+      <div class="gauge"><div class="gv {{ 'up' if (jobs_ok_pct or 0) >= 95 }}" style="margin-top:0">{{ '—' if jobs_ok_pct is none else '%.1f%%'|format(jobs_ok_pct) }}</div><div class="gl">Scheduled runs that succeeded</div><div class="gs">{{ jobs_n }} recent runs</div></div>
+      <div class="gauge"><div class="gv {{ 'up' if not down else 'down' }}" style="margin-top:0">{{ services|length - down }} / {{ services|length }}</div><div class="gl">Services up</div><div class="gs">{{ 'Everything is running.' if not down else 'Something needs a look.' }}</div></div>
+      <div class="gauge"><div class="gv" style="margin-top:0">{{ g.emails|length }}</div><div class="gl">Instructions by email</div><div class="gs">Rules change only by an approved email.</div></div>
+    </div>
+  </section>
+  <footer>Updated {{ now_txt }}. A learning exercise with paper money at real prices; not investment advice. Every trade and its reason are in the <a href="{{ link('/karthik') }}">main dashboard</a>.</footer>
+</main>
+{% include "_ov_js.html" %}
+</body>
+</html>

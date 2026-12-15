@@ -1,0 +1,33 @@
+{% extends "t_base.html" %}
+{% block title %}Activity & Audit{% endblock %}
+{% block body %}
+<div class="ph1">
+  <div><div class="eyebrow">Activity log</div><h1>Every action, traceable</h1>
+    <div class="sub">AI decisions, verification results, orders, fills, exits, emails, rule changes and reports, each linked back to its source record.</div></div>
+  <div class="seg">{% for k, lab in [('24h','24H'),('72h','72H'),('7d','7D'),('pilot','PILOT')] %}<a href="{{ link('/karthik/audit', w=k) }}" class="{{ 'on' if w == k }}">{{ lab }}</a>{% endfor %}</div>
+</div>
+{% set tags = feed|map(attribute='tag')|unique|sort %}
+<div class="panel">
+  <div class="filters" data-for="audit">
+    <input data-f="q" placeholder="Search ticker, reason, message…" style="width:280px">
+    <select data-f="tag"><option value="">All event types</option>{% for t in tags %}<option value="{{ t|lower }}">{{ t }}</option>{% endfor %}</select>
+    <select data-f="cls"><option value="">Any outcome</option><option value="exec">executed</option><option value="ok">ok / verified</option><option value="pend">warning / pending</option><option value="rej">rejected / error</option><option value="info">information</option></select>
+    <input data-f="tk" placeholder="Ticker" style="width:84px;text-transform:uppercase">
+    <label class="mute" style="font-size:12px">From <input data-f="ts_from" type="datetime-local" title="Show events at or after this US Eastern time"></label>
+    <span class="cnt"></span>
+  </div>
+  <div class="tw" style="max-height:74vh;overflow:auto">
+  {% if feed %}<table class="t"><thead><tr><th>Time (ET)</th><th>IST</th><th>Type</th><th>Ticker</th><th>Event</th><th>Outcome</th><th>Trace</th></tr></thead><tbody>
+  {% for e in feed %}<tr data-row="audit" data-tag="{{ e.tag|lower }}" data-cls="{{ e.cls }}" data-tk="{{ (e.ticker or '')|lower }}" data-ts="{{ e.at.astimezone(ET).strftime('%Y-%m-%dT%H:%M') }}">
+    <td class="mono" style="white-space:nowrap">{{ e.at.astimezone(ET).strftime('%a %d %b %H:%M:%S') }}</td><td class="mono mute">{{ e.at|ist }}</td>
+    <td><span class="chip">{{ e.tag }}</span></td><td>{% if e.ticker %}<span class="tick">{{ e.ticker }}</span>{% endif %}</td>
+    <td class="ink2">{{ e.txt }}</td>
+    <td><span class="chip {{ e.cls }}">{{ {'exec':'executed','ok':'ok','pend':'warning','rej':'rejected','info':'info'}.get(e.cls, e.cls) }}</span></td>
+    <td style="white-space:nowrap">{% if e.id %}<a href="{{ link('/karthik/idea/' ~ e.id) }}" class="mono" style="font-size:11px">{{ e.id|truncate(24, true, '…') }}</a>{% elif e.url %}<a href="{{ e.url }}" target="_blank" rel="noopener" style="font-size:11px">source ↗</a>{% else %}<span class="mute">—</span>{% endif %}</td></tr>
+  {% endfor %}</tbody></table>
+  {% else %}<div class="empty"><b>No events in this window</b>Choose a longer window above.</div>{% endif %}
+  </div>
+</div>
+<p class="note" style="margin-top:10px">Showing up to 600 most recent events in the {{ w|upper }} window. Full LLM call log (model, tokens, prompt version, cost) is in System Health; every order's Alpaca client order ID equals the trade ID shown here.</p>
+{% endblock %}
+{% block scripts %}<script>alFilter('audit');</script>{% endblock %}

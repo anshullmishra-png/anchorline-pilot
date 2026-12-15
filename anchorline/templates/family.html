@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#0B1F3A">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{ fam.name }} · Anchorline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+{% include "_ov_css.html" %}
+</head>
+<body>
+{% set a = g.account %}{% set p = g.pilot %}{% set c = g.cond %}{% set share = fam.share_pct / 100 %}
+{% set start_val = p.start_equity * share %}{% set now_val = a.equity * share %}{% set diff = now_val - start_val %}
+{% set ar = a.pilot_ret_pct %}{% set sr = p.spy_ret_pct %}
+{% set view = "family" %}{% include "_ov_bar.html" %}
+
+<section class="band" aria-labelledby="headline">
+  <div class="wrap">
+    <div class="band-top">
+      <div>
+        <div class="kicker"><span class="state"><i></i>{{ fam.name }}</span><span>Practice portfolio, no real money</span></div>
+        <h1 class="headline" id="headline">Your family's share is worth <span class="sig" data-count="{{ now_val }}" data-dec="2" data-prefix="$">{{ now_val|money }}</span></h1>
+        <p class="lede">{% if diff|round(2) == 0 %}That is <b>unchanged</b> since {{ pilot_start.strftime('%d %B') }}{{ ', because the money is still all in cash' if not g.open }}.{% else %}That is <b class="{{ 'upn' if diff > 0 else 'downn' }}">{{ 'up' if diff > 0 else 'down' }} {{ (diff|abs)|money }} ({{ ar|pct }})</b> since {{ pilot_start.strftime('%d %B') }}.{% endif %} It started at {{ start_val|money }}, because your family holds {{ fam.share_pct }}% of the portfolio.
+          {% if usd_inr %}<br>In rupees that is about ₹{{ '{:,.0f}'.format(now_val * usd_inr) }}, at an assumed ₹{{ usd_inr }} per US dollar.{% endif %}</p>
+      <div class="cmpbox" style="margin-top:22px" aria-label="Our portfolio compared with the US market">
+        <div class="lab">Compared with the US market</div>
+        {% set mx = [ar|abs, (sr or 0)|abs, 0.5]|max %}
+        {% for who, v, col in [('Our portfolio', ar, 'var(--signal)'), ('US market (S&P 500)', sr, 'var(--sky)')] %}
+        <div class="lane2"><div class="row"><span>{{ who }}</span><b class="{{ 'upn' if (v or 0) > 0 else ('downn' if (v or 0) < 0 else '') }}">{{ v|pct }}</b></div>
+          <span class="trk"><i style="width:{{ ((v or 0)|abs / mx * 100)|round(1) }}%;background:{{ col }}"></i></span></div>
+        {% endfor %}
+        <p class="cmpnote">{% if sr is none %}The comparison appears once the first prices are in.{% elif ar >= sr %}So far we are <b class="upn">ahead</b> of the market by {{ '%.2f'|format(ar - sr) }} percentage points.{% else %}So far we are <b class="downn">behind</b> the market by {{ '%.2f'|format(sr - ar) }} percentage points.{% endif %}</p>
+      </div>
+      </div>
+      {% set frac = [[(now_val - start_val * 0.97) / (start_val * 0.06), 0.08]|max, 0.92]|min %}{% set ly = (318 - frac * 268)|round(1) %}
+      <figure class="vessel" aria-label="Your family's share as a jar: the dashed line is where it started, the level is where it is now">
+        <svg viewBox="0 0 320 350">
+          <defs>
+            <clipPath id="jar"><rect x="46" y="50" width="228" height="268" rx="40"/></clipPath>
+            <linearGradient id="liq" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#FFD66B"/><stop offset="1" stop-color="#E9A21B"/></linearGradient>
+          </defs>
+          <rect x="46" y="50" width="228" height="268" rx="40" fill="rgba(255,255,255,.04)"/>
+          <g clip-path="url(#jar)">
+            <g class="fill" style="--ly:{{ ly }}px">
+              <path class="wave w2" d="M0,8 C40,0 80,0 120,8 S200,16 240,8 S320,0 360,8 S440,16 480,8 S560,0 600,8 S680,16 720,8 V400 H0 Z" fill="#FFE29A" fill-opacity=".55"/>
+              <path class="wave w1" d="M0,10 C40,2 80,2 120,10 S200,18 240,10 S320,2 360,10 S440,18 480,10 S560,2 600,10 S680,18 720,10 V400 H0 Z" fill="url(#liq)"/>
+            </g>
+          </g>
+          <rect x="46" y="50" width="228" height="268" rx="40" fill="none" stroke="rgba(201,216,238,.55)" stroke-width="3"/>
+          <rect x="96" y="30" width="128" height="18" rx="7" fill="none" stroke="rgba(201,216,238,.55)" stroke-width="3"/>
+          <line x1="34" x2="286" y1="184" y2="184" stroke="#fff" stroke-width="2" stroke-dasharray="6 6" opacity=".8"/>
+          <text x="40" y="176" class="jar-l">Started with {{ start_val|money }}</text>
+        </svg>
+        <figcaption><b>Now {{ now_val|money }}</b>{% if diff|round(2) == 0 %}Level with the start line.{% elif diff > 0 %}Above the start line: your share has grown.{% else %}Below the start line: your share is down for now.{% endif %}</figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<main class="wrap">
+  <div class="notice"><b>This is a practice run with pretend money.</b> No real family money is invested. It uses real US share prices and a pretend $100,000 from {{ pilot_start.strftime('%d %b') }} to {{ pilot_end.strftime('%d %b %Y') }}. The 14 families are shown example shares that add up to 100%.</div>
+
+  <section class="sec" aria-labelledby="u-h">
+    <div class="sh"><h2 id="u-h">In plain words</h2></div>
+    <div class="update">
+      {% if g.open %}Right now we own {{ g.open|length }} compan{{ 'y' if g.open|length == 1 else 'ies' }}, each bought because of specific news about that company, and keep {{ '%.0f'|format(a.cash_pct) }}% in cash.
+      {% else %}We own no shares right now. All of the money is safely in cash while we wait for news that clearly meets our standards.{% endif %}
+      {% if p.completed %} {{ p.completed }} purchase{{ '' if p.completed == 1 else 's' }} have been bought and sold so far{% if p.hit_rate is not none %}, and {{ '%.0f'|format(p.hit_rate) }}% of them did better than the market{% endif %}.{% endif %}
+      {% if g.rejected %} In the last 24 hours we looked at {{ g.rejected|length }} more idea{{ '' if g.rejected|length == 1 else 's' }} and passed, because {{ 'it was' if g.rejected|length == 1 else 'they were' }} not strong enough.{% endif %}
+    </div>
+  </section>
+
+  <section class="sec" aria-labelledby="w-h">
+    <div class="sh"><h2 id="w-h">Where your money is</h2></div>
+    {% set inv = 100 - a.cash_pct %}
+    <div class="trio">
+      <div class="book center">
+        <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" fill="none" stroke="#EEF1F5" stroke-width="12"/>
+          <circle cx="50" cy="50" r="42" fill="none" stroke="#0E8A5C" stroke-width="12" stroke-dasharray="{{ (inv / 100 * 263.9)|round(1) }} 264" transform="rotate(-90 50 50)"/>
+          <text x="50" y="50" text-anchor="middle" class="ring-n">{{ '%.0f'|format(a.cash_pct) }}%</text><text x="50" y="66" text-anchor="middle" class="ring-s">in cash</text></svg>
+        <div class="gs">Invested {{ (now_val - a.cash * share)|money }}<br>Cash {{ (a.cash * share)|money }}</div>
+      </div>
+      <div class="book"><div class="gl-l">Companies owned</div><div class="gl-big">{{ g.open|length }}</div><div class="gl-s">No single company is ever more than {{ c.max_position_pct|round|int }}% of the portfolio.</div></div>
+      <div class="book"><div class="gl-l">Worst dip so far</div><div class="gl-big {{ 'down' if p.max_drawdown_pct < 0 }}">{{ '%.2f'|format(p.max_drawdown_pct) }}%</div><div class="gl-s">The biggest fall from a high point during the practice run.</div></div>
+    </div>
+  </section>
+
+  {% if g.open %}
+  <section class="sec" aria-labelledby="o-h">
+    <div class="sh"><h2 id="o-h">What your share owns</h2></div>
+    <p class="sp">Each company was bought because of one specific news story. You can read the story yourself.</p>
+    <div class="holds">
+      {% for t in g.open %}{% set u = t.unrealized_pct or 0 %}
+      <article class="hold">
+        <div class="hold-top"><div><div class="hold-n">{{ t.company or t.ticker }}</div><span class="tkchip">{{ t.ticker }}</span></div>
+          <div class="hold-v"><b>{{ ((t.market_value or 0) * share)|money }}</b><span class="{{ 'up' if u >= 0 else 'down' }}">{{ t.unrealized_pct|pct }} so far</span></div></div>
+        <p>{{ t.thesis }}</p>
+        <span><a href="{{ t.source_url }}" target="_blank" rel="noopener">Read the news story</a>{% if t.archive_url %} · <a href="{{ t.archive_url }}" target="_blank" rel="noopener">saved copy</a>{% endif %}</span>
+      </article>{% endfor %}
+      <article class="hold cash">
+        <div class="hold-top"><div><div class="hold-n">Cash</div><span class="tkchip">Reserve</span></div><div class="hold-v"><b>{{ (a.cash * share)|money }}</b><span>{{ '%.0f'|format(a.cash_pct) }}% of your share</span></div></div>
+        <p>Kept aside so the account never runs short.</p>
+      </article>
+    </div>
+  </section>
+  {% endif %}
+
+  {% if g.closed_all %}
+  <section class="sec" aria-labelledby="c-h">
+    <div class="sh"><h2 id="c-h">Already bought and sold</h2></div>
+    <div class="book">
+      <ul class="calls">{% for t in g.closed_all|reverse %}<li>
+        <span class="t">{{ t.ticker }}</span>
+        <span><span class="sc {{ 'up' if (t.pnl_usd or 0) >= 0 else 'down' }}">{{ ((t.pnl_usd or 0) * share)|spnl }}</span> <span class="sc"><small>{{ t.ret_pct|pct }}</small></span></span>
+        <span class="rs"><b>{{ t.company or t.ticker }}</b>Held {{ t.entry_at_txt }} to {{ t.exit_at_txt }}</span></li>{% endfor %}</ul>
+    </div>
+  </section>
+  {% endif %}
+
+  <section class="sec" aria-labelledby="s-h">
+    <div class="sh"><h2 id="s-h">How your money is protected</h2></div>
+    <p class="sp">These rules are set by the investment committee. The computer checks them before every purchase, and the AI cannot change them.</p>
+    <div class="safe">
+      {% for t, d in [('No big bets on one company', 'At most ' ~ c.max_position_pct|round|int ~ '% of the portfolio in any single company.'),
+                      ('Always some cash in reserve', 'At least ' ~ c.min_cash_pct|round|int ~ '% is always kept in cash.'),
+                      ('Automatic loss limits', 'Each purchase is sold automatically if it falls ' ~ c.stop_loss_pct|round|int ~ '%.'),
+                      ('Short holding periods', 'Every purchase is sold within ' ~ c.max_hold_sessions ~ ' trading days.'),
+                      ('No borrowing', 'Only the portfolio\'s own money is used. Never borrowed money, never betting on prices falling.'),
+                      ('A pause button for bad days', 'New purchases stop if the portfolio falls ' ~ c.daily_loss_halt_pct|round|int ~ '% in a day; everything is sold if it falls ' ~ c.total_loss_flatten_pct|round|int ~ '% overall.')] %}
+      <div><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><div><b>{{ t }}</b><span>{{ d }}</span></div></div>{% endfor %}
+    </div>
+  </section>
+  <footer>Updated {{ now_txt }}. Every purchase is linked to a public news story. Rule breaches so far: <b>{{ p.breaches }}</b>. A learning exercise, not investment advice.</footer>
+</main>
+{% include "_ov_js.html" %}
+</body>
+</html>

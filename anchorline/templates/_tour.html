@@ -1,0 +1,107 @@
+<style>
+/* Guided tour: spotlight + explainer card, optional read-aloud. Shared by every dashboard page. */
+.tour-btn{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:10px;border:1px solid #DFE4EA;background:#fff;color:#0F1B2A;font:600 13.5px "Instrument Sans",system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.tour-btn:hover{border-color:#1F4FD8;color:#1F4FD8}
+.tour-shade{position:fixed;inset:0;z-index:900;background:transparent}
+.tour-spot{position:absolute;z-index:901;border-radius:14px;box-shadow:0 0 0 9999px rgba(11,31,58,.6),0 0 0 3px #FFC23D;pointer-events:none;transition:top .25s,left .25s,width .25s,height .25s}
+.tour-card{position:absolute;z-index:902;width:min(380px,calc(100vw - 24px));background:#fff;color:#0F1B2A;border-radius:16px;box-shadow:0 20px 50px rgba(15,27,42,.28);padding:20px 20px 16px;font:15px/1.55 "Instrument Sans",system-ui,sans-serif}
+.tour-card .tc-step{font-size:13px;color:#7C8898;margin-bottom:6px}
+.tour-card h4{margin:0 0 6px;font:700 21px "Bricolage Grotesque","Instrument Sans",system-ui,sans-serif;letter-spacing:-.02em}
+.tour-card p{margin:0 0 16px;color:#4F5D6E}
+.tour-card .tc-row{display:flex;align-items:center;gap:8px}
+.tour-card button{font:600 14px "Instrument Sans",system-ui,sans-serif;border-radius:9px;padding:8px 14px;cursor:pointer;border:1px solid #DFE4EA;background:#fff;color:#0F1B2A}
+.tour-card button.pri{background:#0B1F3A;border-color:#0B1F3A;color:#fff}
+.tour-card button.lnk{border:0;padding:8px 4px;color:#7C8898;font-weight:500}
+.tour-card .tc-voice{margin-left:auto;font-weight:500;color:#4F5D6E}
+.tour-card .tc-voice[aria-pressed=true]{background:#E8EEFC;border-color:#E8EEFC;color:#1F4FD8}
+.tour-dots{display:flex;gap:5px;margin:0 0 14px}.tour-dots i{width:6px;height:6px;border-radius:50%;background:#DFE4EA}.tour-dots i.on{background:#1F4FD8;width:16px;border-radius:3px}
+@media (max-width:700px){.tour-card{position:fixed;left:12px!important;right:12px;bottom:12px;top:auto!important;width:auto}}
+@media (prefers-reduced-motion:reduce){.tour-spot{transition:none}}
+</style>
+<script>
+// close the "Switch view" menu on an outside click or Esc
+document.addEventListener('click',function(e){document.querySelectorAll('details.vsw[open]').forEach(function(d){if(!d.contains(e.target))d.removeAttribute('open');});});
+document.addEventListener('keydown',function(e){if(e.key==='Escape')document.querySelectorAll('details.vsw[open]').forEach(function(d){d.removeAttribute('open');});});
+(function(){
+  var PAGES=[
+    {path:'/karthik',name:'Overview',steps:[
+      ['.headline','Start here','This sentence tells you how we are doing right now, in plain words. It changes as trades happen.'],
+      ['.score','Us versus the market','The big yellow number is how far ahead of the S&P 500 we are, in percentage points. Below it are both returns, the portfolio value and the cash share.'],
+      ['.voyage','The whole pilot on one line','Each column is one trading day. The yellow line is our portfolio and the dashed line is the S&P 500. Every pin is a real buy or sell. Point at a pin for details.'],
+      ['.flow','How a trade happens','Every news story must pass five steps before money is used. The band narrows as ideas drop out. Click a step to see the ideas behind it.'],
+      ['.theme','This week\'s theme','Each week the AI picks one big story and the stocks it affects. These stocks need the normal score; any other stock needs 10 points more. Tap a stock to see why it is on the list.'],
+      ['.book','What we own','The stocks we hold and their profit or loss. If we hold none, you see the ideas that came closest, and what stopped them.'],
+      ['.lims','Safety limits','Rules set by the investment committee and checked by code before every order. A short arc means lots of room.'],
+      ['details.gl','Words you might not know','Open this for short explanations of every term on the page.'],
+      ['.menu','Explore the rest','Use this menu to go deeper. Next, the tour shows you the trade ideas page.']]},
+    {path:'/karthik/desk',name:'Trade ideas',steps:[
+      ['.fun','From news to order','How many news items reached each stage. Blue bars are AI steps, green bars are checks done by code.'],
+      ['.filters','Find any idea','Search by ticker or filter by decision, stage or score.'],
+      ['.ideas','Every idea, bought or not','Each card is one idea. Rejected ideas show exactly which rule stopped them. Click a card to read the full research memo.']]},
+    {path:'/karthik/portfolio',name:'Holdings',steps:[
+      ['.strip','The money','Total value, money invested, cash, and profit or loss, all from the broker account.'],
+      ['.panel:has(.legend)','How the money is spread','Each coloured block is one stock. The striped part is cash.'],
+      ['table.t','Every position','Entry price, current value, and the automatic stop-loss and take-profit orders already placed with the broker.']]},
+    {path:'/karthik/performance',name:'Results',steps:[
+      ['.strip','Is it working?','Our return against the S&P 500, wins and losses, and how long trades are held.'],
+      ['.chart','Over time','The blue line is our portfolio. The dashed line is the S&P 500 started from the same value.']]},
+    {path:'/karthik/risk',name:'Rules',steps:[
+      ['.rules','Rules in force','Every committee limit, the live measurement, and whether it is within the limit.'],
+      ['.sim','Try a what-if','Move the sliders to see how different rules would have changed results. This never changes the live rules.']]},
+    {path:'/karthik/committee',name:'Emails',steps:[
+      ['.panel','Change rules by email','The investment head emails instructions such as "keep 30% in cash". The system checks the sender, applies it safely and replies to confirm.']]},
+    {path:'/karthik/system',name:'System',steps:[
+      ['.svc','Is everything running?','Green means each part checked in on time. Amber or red means it needs a look.']]},
+    {path:'/owner',name:'Owner summary',solo:true,steps:[
+      ['.headline','Portfolio value','What the practice portfolio is worth right now, and how much it has made or lost since the start.'],
+      ['.score','Against the market','How far ahead of the S&P 500 we are, in percentage points. Beating the market is the goal.'],
+      ['.daybars','How each day went','One column per trading day. The yellow bar is how our portfolio did that day and the blue bar is the market. Underneath, whether we beat it.'],
+      ['.glance','The four things that matter','Trades completed, how many beat the market, the worst dip, and whether any rule was broken.'],
+      ['.ask','Your question, answered','Why the system spreads its bets instead of putting everything into one hot stock.'],
+      ['.tabs','Switch views','Use these tabs to open the main dashboard with every trade, or the family view.']]},
+    {path:'/family/07',name:'Family view',solo:true,steps:[
+      ['.headline','Your family\'s share','What your family\'s part of the practice portfolio is worth today, and how it has changed.'],
+      ['.vessel','Your share as a jar','The dashed line is what your family started with. If the level is above it, your share has grown.'],
+      ['.cmpbox','Compared with the market','Our result next to the US market as a whole, over the same days.'],
+      ['.update','In plain words','A short summary of what the system has done, written without jargon.'],
+      ['.safe','How your money is protected','The rules every purchase must follow. The AI cannot change them.']]}
+  ];
+  var KEY_DONE='al_tour_done',KEY_VOICE='al_tour_voice';
+  var here=location.pathname.replace(/\/$/,'')||'/karthik';
+  var pi=PAGES.findIndex(function(p){return p.path===here;});
+  if(pi<0)return;
+  var page=PAGES[pi],steps=page.steps.filter(function(s){return document.querySelector(s[0]);}),i=0,shade,spot,card;
+  var voice=localStorage.getItem(KEY_VOICE)==='1'&&'speechSynthesis' in window;
+  function say(t){if(!('speechSynthesis' in window))return;speechSynthesis.cancel();if(!voice)return;var u=new SpeechSynthesisUtterance(t);u.rate=1.02;speechSynthesis.speak(u);}
+  function url(path,extra){var q=new URLSearchParams(location.search);q.delete('tour');if(extra)q.set('tour','1');var s=q.toString();return path+(s?'?'+s:'');}
+  function close(done){if(shade){shade.remove();spot.remove();card.remove();shade=null;}if('speechSynthesis' in window)speechSynthesis.cancel();document.removeEventListener('keydown',keys);
+    if(done){if(!page.solo)localStorage.setItem(KEY_DONE,'1');localStorage.setItem('al_tour_'+here,'1');}if(new URLSearchParams(location.search).has('tour'))history.replaceState(null,'',url(location.pathname,false));}
+  function keys(e){if(e.key==='Escape')close(true);else if(e.key==='ArrowRight')next();else if(e.key==='ArrowLeft'&&i>0){i--;show();}}
+  function place(el){var r=el.getBoundingClientRect(),sx=window.scrollX,sy=window.scrollY,pad=8;
+    spot.style.top=(r.top+sy-pad)+'px';spot.style.left=(r.left+sx-pad)+'px';spot.style.width=(r.width+pad*2)+'px';spot.style.height=(r.height+pad*2)+'px';
+    var cw=card.offsetWidth,ch=card.offsetHeight,below=r.bottom+pad+14,top=(below+ch<window.innerHeight)?below:Math.max(12,r.top-pad-14-ch);
+    if(r.height>window.innerHeight*.6)top=Math.max(12,Math.min(window.innerHeight-ch-12,r.top+20));
+    card.style.top=(top+sy)+'px';card.style.left=(Math.min(Math.max(12,r.left),window.innerWidth-cw-12)+sx)+'px';}
+  function next(){if(i<steps.length-1){i++;show();}else if(pi<PAGES.length-1&&!page.solo&&!PAGES[pi+1].solo){location.href=url(PAGES[pi+1].path,true);}else close(true);}
+  function show(){var s=steps[i],el=document.querySelector(s[0]),last=i===steps.length-1,more=pi<PAGES.length-1&&!page.solo&&!PAGES[pi+1].solo;
+    var dots='';for(var k=0;k<steps.length;k++)dots+='<i class="'+(k===i?'on':'')+'"></i>';
+    card.innerHTML='<div class="tc-step">'+page.name+' · '+(i+1)+' of '+steps.length+'</div><div class="tour-dots" aria-hidden="true">'+dots+'</div><h4 id="tc-h"></h4><p id="tc-p"></p>'+
+      '<div class="tc-row">'+(i>0?'<button type="button" data-a="back">Back</button>':'')+'<button type="button" class="pri" data-a="next">'+(last?(more?'Next page: '+PAGES[pi+1].name:'Finish'):'Next')+'</button>'+
+      '<button type="button" class="lnk" data-a="skip">'+(last&&!more?'':'Skip tour')+'</button><button type="button" class="tc-voice" data-a="voice" aria-pressed="'+voice+'">Read aloud</button></div>';
+    card.querySelector('#tc-h').textContent=s[1];card.querySelector('#tc-p').textContent=s[2];
+    el.scrollIntoView({block:'center',behavior:'instant'});requestAnimationFrame(function(){place(el);});
+    card.querySelector('.pri').focus({preventScroll:true});say(s[1]+'. '+s[2]);}
+  function start(){if(!steps.length)return;i=0;
+    shade=document.createElement('div');shade.className='tour-shade';shade.onclick=function(){close(true);};
+    spot=document.createElement('div');spot.className='tour-spot';
+    card=document.createElement('div');card.className='tour-card';card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');card.setAttribute('aria-labelledby','tc-h');
+    card.onclick=function(e){var a=e.target.dataset.a;if(a==='next')next();else if(a==='back'){i--;show();}else if(a==='skip')close(true);
+      else if(a==='voice'){voice=!voice;localStorage.setItem(KEY_VOICE,voice?'1':'0');e.target.setAttribute('aria-pressed',voice);say(steps[i][1]+'. '+steps[i][2]);}};
+    document.body.append(shade,spot,card);document.addEventListener('keydown',keys);show();
+    window.addEventListener('resize',function(){if(shade)place(document.querySelector(steps[i][0]));});}
+  window.alTour=start;
+  var q=new URLSearchParams(location.search);
+  var soloKey='al_tour_'+here;
+  if(q.has('tour')||(here==='/karthik'&&!localStorage.getItem(KEY_DONE))||(page.solo&&!localStorage.getItem(soloKey)))window.addEventListener('load',function(){setTimeout(start,300);});
+})();
+</script>

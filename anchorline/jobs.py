@@ -1,0 +1,140 @@
+"""The two scheduled ticks. Both are safe to run concurrently or twice (claims + idempotent orders).
+
+fast tick (every 2 min):  inbox -> reconcile -> exits/guards -> entries -> snapshot -> report
+think tick (every 3 min): ingest news -> fetch filings -> triage -> analyse what time is left
+analyse tick (every 2 min): analyse the newest candidates, several in parallel
+"""
+from __future__ import annotations
+
+import time
+import traceback
+from datetime import time as dtime
+
+from sqlalchemy import insert, update
+
+from . import db
+from .settings import settings
+from .timeutil import at_et, iso, now_et, now_utc
+
+
+def _step(results: dict, name: str, fn, *args):
+    try:
+        results[name] = fn(*args)
+    except Exception as e:  # one failing step never blocks the others
+        results[name] = f"ERROR {e.__class__.__name__}: {e}"
+        db.log_event("error", f"step_{name}", f"{e}\n{traceback.format_exc()[-1500:]}")
+
+
+def _record(job: str, started: str, results: dict) -> None:
+    ok = not any(isinstance(v, str) and v.startswith("ERROR") for v in results.values())
+    db.run(insert(db.job_runs).values(job=job, started_at=started, finished_at=iso(now_utc()), ok=ok,
+                                      detail=str(results)[:4000]))
+    db.kv_set(f"heartbeat:{job}", iso(now_utc()))
+
+
+def fast_tick() -> dict:
+    from . import conditions as cmod
+    from . import execution, inbox, report
+    from .alpaca import Alpaca
+
+    started = iso(now_utc())
+    t0 = time.time()
+    res: dict = {}
+    _step(res, "inbox", inbox.process_inbox)
+    try:
+        alp = Alpaca()
+        clock = alp.clock()
+    except Exception as e:
+        res["broker"] = f"ERROR {e}"
+        db.log_event("error", "broker_unreachable", str(e))
+        _record("fast", started, res)
+        return res
+    now = now_et()
+    if clock.get("is_open"):
+        _step(res, "reconcile", execution.reconcile, alp)
+        _step(res, "exits", execution.exits_and_guards, alp)
+        _step(res, "entries", execution.enter_pending, alp)
+    elif now.time() >= dtime(16, 5) and now.weekday() < 5:
+        _step(res, "reconcile", execution.reconcile, alp)
+        if db.claim(f"snapshot:{now.date()}"):
+            _step(res, "snapshot", execution.snapshot_eod, alp)
+    # evening report (before the 20:00 IST open), exactly once per day
+    _, cond = cmod.current()
+    kind = report.report_kind_for(now.date())
+    if kind and now >= at_et(now.date(), cond.report_time_et):
+        name = f"report:{now.date()}"
+        if db.claim(name):
+            try:
+                res["report"] = report.send_report(kind)
+            except Exception as e:
+                db.release(name)  # retry next tick
+                res["report"] = f"ERROR {e}"
+                db.log_event("error", "report_failed", str(e))
+    from . import watchdog
+
+    _step(res, "watchdog", watchdog.check_jobs)
+    # permanent copies of the news behind trades; only when the tick has time to spare
+    if time.time() - t0 < 12:
+        from . import news
+
+        _step(res, "archive", news.archive_trades, time.time() + 47)
+    _record("fast", started, res)
+    return res
+
+
+def think_tick() -> dict:
+    from . import judge, llm, news, weekly
+    from .alpaca import Alpaca
+
+    s = settings()
+    t0 = time.time()
+    deadline = t0 + s.tick_budget_seconds
+    started = iso(now_utc())
+    res: dict = {}
+    try:
+        alp = Alpaca()
+    except Exception as e:
+        res["broker"] = f"ERROR {e}"
+        _record("think", started, res)
+        return res
+    _step(res, "ingest_alpaca", news.ingest_alpaca, alp)
+    _step(res, "ingest_edgar", news.ingest_edgar)
+    _step(res, "weekly_theme", weekly.ensure_theme)  # once per ISO week; sets the watchlist
+    if time.time() < deadline - 10:
+        _step(res, "enrich_edgar", news.enrich_edgar)
+    try:
+        if time.time() < deadline - 15:
+            _step(res, "triage", judge.triage_pending, deadline)
+        res["analyse"] = judge.analyse_candidates(alp, deadline)
+    except llm.BudgetExceeded as e:
+        res["budget"] = str(e)
+        if db.claim(f"budget:{now_et().date()}"):
+            db.log_event("warn", "llm_budget", f"{e}: no new analysis today (exits and reports continue)")
+    except Exception as e:
+        res["analyse"] = f"ERROR {e}"
+        db.log_event("error", "step_analyse", str(e))
+    res["seconds"] = round(time.time() - t0, 1)
+    _record("think", started, res)
+    return res
+
+
+def analyse_tick(workers: int = 4) -> dict:
+    """Thesis + verification for the newest candidates. Separate from think so triage never starves it."""
+    from . import judge, llm
+    from .alpaca import Alpaca
+
+    s = settings()
+    t0 = time.time()
+    deadline = t0 + s.tick_budget_seconds
+    started = iso(now_utc())
+    res: dict = {}
+    try:
+        res["analyse"] = judge.analyse_candidates(Alpaca(), deadline, workers=workers)
+    except llm.BudgetExceeded as e:
+        res["budget"] = str(e)
+    except Exception as e:
+        res["analyse"] = f"ERROR {e}"
+        db.log_event("error", "step_analyse", str(e))
+    res["seconds"] = round(time.time() - t0, 1)
+    _record("analyse", started, res)
+    return res

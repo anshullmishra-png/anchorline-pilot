@@ -1,0 +1,55 @@
+{# Portfolio vs S&P 500 chart. Data comes only from /karthik/api/curve (Alpaca portfolio history or daily snapshots). #}
+<div class="panel raised">
+  <div class="hd"><h3>Anchorline vs S&amp;P 500</h3>
+    <span class="x" data-xt="Chart data" data-x="1D and 1W use Alpaca's own portfolio-history marks for this paper account. PILOT uses the daily closing snapshots our system stores, plus a live 'Now' point. The S&amp;P 500 line is SPY, rebased to the portfolio's value at the start of the range, so the gap between the lines is the excess return. Nothing is interpolated or invented.">i</span>
+    <div class="meta">
+      <span class="legend"><span><i style="background:var(--gold)"></i>Anchorline</span><span><i style="background:var(--cyan);height:0;border-top:2px dashed var(--cyan)"></i>S&amp;P 500 (SPY)</span></span>
+      <div class="seg" id="rng">{% for r in ['1D','1W','PILOT'] %}<button data-r="{{ r }}" class="{{ 'on' if r == (default_range or 'PILOT') }}">{{ r }}</button>{% endfor %}</div>
+    </div>
+  </div>
+  <div class="bd">
+    <div style="display:flex;gap:26px;flex-wrap:wrap;margin-bottom:8px;font-family:var(--mono)">
+      <div><div class="mute" style="font-size:13px">Return</div><div id="pf-ret" style="font-size:18px">—</div></div>
+      <div><div class="mute" style="font-size:13px">S&amp;P 500</div><div id="pf-spy" style="font-size:18px">—</div></div>
+      <div><div class="mute" style="font-size:13px">Difference</div><div id="pf-ex" style="font-size:18px">—</div></div>
+      <div><div class="mute" style="font-size:13px">Realised P&amp;L <span class="x" data-x="Sum of closed trades' profit and loss in dollars. Locked in.">i</span></div><div style="font-size:18px" class="{{ 'pos' if p.realized_pnl >= 0 else 'neg' }}">{{ p.realized_pnl|spnl }}</div></div>
+      {% set ns = namespace(u=0) %}{% for t in g.open %}{% set ns.u = ns.u + (t.unrealized_pl or 0) %}{% endfor %}{% set unreal = ns.u %}
+      <div><div class="mute" style="font-size:13px">Unrealised P&amp;L <span class="x" data-x="Open positions marked at the latest Alpaca price minus their entry cost. Changes until the position is sold.">i</span></div><div style="font-size:18px" class="{{ 'pos' if (unreal or 0) >= 0 else 'neg' }}">{{ (unreal or 0)|spnl }}</div></div>
+    </div>
+    <div class="chart" style="height:{{ chart_h or 300 }}px"><canvas id="pf-c" aria-label="Portfolio value versus S&P 500"></canvas><div id="pf-load" class="skel" style="position:absolute;inset:0;opacity:.5"></div></div>
+    <p class="note" id="pf-note" style="margin:8px 0 0"></p>
+  </div>
+</div>
+<script>
+window.addEventListener('DOMContentLoaded',function(){
+  if(!alChartDefaults())return;
+  var ch=null,ctx=document.getElementById('pf-c');
+  function pct(a,b){return b?((a/b-1)*100):null;}
+  function fp(v){return v==null?'—':(v>=0?'+':'')+v.toFixed(2)+'%';}
+  function cls(el,v){el.className=v==null?'':(v>=0?'pos':'neg');}
+  function load(r){
+    document.getElementById('pf-load').style.display='block';
+    fetch(alApi('/karthik/api/curve?range='+r)).then(function(x){return x.json();}).then(function(d){
+      document.getElementById('pf-load').style.display='none';
+      var pts=d.points||[];document.getElementById('pf-note').textContent=d.note||'';
+      if(!pts.length){document.getElementById('pf-note').textContent='No performance data recorded yet.';return;}
+      var base=pts[0].equity,last=pts[pts.length-1];
+      var spyPts=pts.filter(function(p){return p.spy_eq;});
+      var rr=pct(last.equity,base),sr=spyPts.length>1?pct(spyPts[spyPts.length-1].spy_eq,spyPts[0].spy_eq):null;
+      var e1=document.getElementById('pf-ret');e1.textContent=fp(rr)+'  '+(last.equity-base>=0?'+':'−')+'$'+Math.abs(last.equity-base).toLocaleString('en-US',{maximumFractionDigits:0});cls(e1,rr);
+      var e2=document.getElementById('pf-spy');e2.textContent=fp(sr);cls(e2,sr);
+      var ex=(rr!=null&&sr!=null)?rr-sr:null,e3=document.getElementById('pf-ex');e3.textContent=ex==null?'—':(ex>=0?'+':'')+ex.toFixed(2)+' pts';cls(e3,ex);
+      var g=ctx.getContext('2d').createLinearGradient(0,0,0,ctx.parentNode.clientHeight);g.addColorStop(0,'rgba(31,79,216,.28)');g.addColorStop(1,'rgba(31,79,216,0)');
+      var data={labels:pts.map(function(p){return p.t;}),datasets:[
+        {label:'Anchorline',data:pts.map(function(p){return p.equity;}),borderColor:'#1F4FD8',backgroundColor:g,fill:true,borderWidth:2,pointRadius:pts.length<20?3:0,pointBackgroundColor:'#1F4FD8',tension:.25},
+        {label:'S&P 500 (SPY, rebased)',data:pts.map(function(p){return p.spy_eq;}),borderColor:'#8C99AA',borderDash:[5,4],borderWidth:1.6,pointRadius:0,tension:.25,spanGaps:true}]};
+      if(ch)ch.destroy();
+      ch=new Chart(ctx,{type:'line',data:data,plugins:[alCrosshair],options:{maintainAspectRatio:false,animation:{duration:500},interaction:{mode:'index',intersect:false},
+        plugins:{legend:{display:false},tooltip:{callbacks:{label:function(c){if(c.raw==null)return null;var v=c.raw,b=c.datasetIndex?spyPts.length&&spyPts[0].spy_eq:base;return ' '+c.dataset.label+': $'+v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+'  ('+fp(pct(v,b))+')';}}}},
+        scales:{x:{grid:{display:false},ticks:{maxTicksLimit:8,maxRotation:0}},y:{position:'right',grid:{color:'rgba(15,27,42,.07)'},ticks:{callback:function(v){return alMoney(v);}}}}}});
+    }).catch(function(){document.getElementById('pf-load').style.display='none';document.getElementById('pf-note').textContent='Could not load chart data.';});
+  }
+  document.querySelectorAll('#rng button').forEach(function(b){b.onclick=function(){document.querySelectorAll('#rng button').forEach(function(x){x.classList.remove('on');});b.classList.add('on');load(b.dataset.r);};});
+  load(document.querySelector('#rng .on').dataset.r);
+});
+</script>

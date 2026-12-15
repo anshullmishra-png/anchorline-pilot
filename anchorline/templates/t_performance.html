@@ -1,0 +1,79 @@
+{% extends "t_base.html" %}
+{% block title %}Performance Analytics{% endblock %}
+{% block body %}
+{% set a = g.account %}{% set p = g.pilot %}
+<div class="ph1">
+  <div><div class="eyebrow">Results for the whole pilot</div><h1>Is the strategy working?</h1>
+    <div class="sub">Actual results only. Trade-level returns are measured against SPY over the exact same holding period.</div></div>
+</div>
+<div class="strip" style="margin-bottom:14px">
+  <div class="stat"><div class="l">Anchorline</div><div class="v {{ 'pos' if a.pilot_ret_pct >= 0 else 'neg' }}">{{ a.pilot_ret_pct|pct }}</div><div class="s">{{ a.pilot_pnl|spnl }}</div></div>
+  <div class="stat"><div class="l">S&amp;P 500</div><div class="v">{{ p.spy_ret_pct|pct }}</div><div class="s">excess {{ '—' if p.excess_ret_pct is none else '%+.2f pts'|format(p.excess_ret_pct) }}</div></div>
+  <div class="stat"><div class="l">Trades completed <span class="x" data-x="Closed round trips out of the 20-trade evaluation target. The system does not lower its standards to reach it.">i</span></div><div class="v">{{ p.completed }}<span class="mute" style="font-size:14px"> / {{ p.target }}</span></div><div class="meter" style="margin-top:6px"><i style="width:{{ [p.completed / p.target * 100, 100]|min }}%;background:var(--gold)"></i></div></div>
+  <div class="stat"><div class="l">Win / loss</div><div class="v"><span class="pos">{{ an.wins }}</span> <span class="mute">/</span> <span class="neg">{{ an.losses }}</span></div><div class="s">{{ '—' if p.hit_rate is none else '%.0f%% beat SPY'|format(p.hit_rate) }}</div></div>
+  <div class="stat"><div class="l">Avg holding period</div><div class="v">{{ '—' if an.avg_hold_h is none else ('%.1fh'|format(an.avg_hold_h)) }}</div><div class="s">limit {{ g.cond.max_hold_sessions }} sessions</div></div>
+  <div class="stat"><div class="l">Avg score (traded)</div><div class="v">{{ '—' if an.avg_score is none else '%.0f'|format(an.avg_score) }}</div><div class="s">bar {{ g.cond.min_score }}</div></div>
+  <div class="stat"><div class="l">Worst drawdown <span class="x" data-x="Largest fall from a running peak, using daily closing equity plus the live value.">i</span></div><div class="v {{ 'neg' if p.max_drawdown_pct < 0 }}">{{ '%.2f'|format(p.max_drawdown_pct) }}%</div><div class="s">kill at −{{ g.cond.total_loss_flatten_pct }}%</div></div>
+</div>
+
+<div class="grid g12" style="margin-bottom:14px">
+  <div class="c8">{% set default_range = 'PILOT' %}{% include "_t_perf.html" %}</div>
+  <div class="c4 panel">
+    <div class="hd"><h3>Realised vs unrealised</h3></div>
+    <div class="bd">
+      {% set tot = (an.realized|abs) + (an.unrealized|abs) %}
+      <div style="display:grid;gap:14px">
+        <div><div style="display:flex;justify-content:space-between"><span>Realised (closed trades)</span><span class="mono {{ 'pos' if an.realized >= 0 else 'neg' }}">{{ an.realized|spnl }}</span></div><div class="meter" style="margin-top:5px"><i class="{{ '' if an.realized >= 0 else 'bad' }}" style="width:{{ (an.realized|abs) / tot * 100 if tot else 0 }}%"></i></div></div>
+        <div><div style="display:flex;justify-content:space-between"><span>Unrealised (open)</span><span class="mono {{ 'pos' if an.unrealized >= 0 else 'neg' }}">{{ an.unrealized|spnl }}</span></div><div class="meter" style="margin-top:5px"><i class="{{ '' if an.unrealized >= 0 else 'bad' }}" style="width:{{ (an.unrealized|abs) / tot * 100 if tot else 0 }}%;opacity:.6"></i></div></div>
+        <div style="border-top:1px solid var(--line2);padding-top:10px;display:flex;justify-content:space-between"><b>Total P&amp;L</b><span class="mono {{ 'pos' if a.pilot_pnl >= 0 else 'neg' }}">{{ a.pilot_pnl|spnl }}</span></div>
+        <p class="note" style="margin:0">Total also includes any difference from fees or rounding between broker equity and the trade ledger.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="grid g12" style="margin-bottom:14px">
+  <div class="c6 panel"><div class="hd"><h3>Daily returns</h3><div class="meta legend"><span><i style="background:var(--gold);height:8px"></i>Anchorline</span><span><i style="background:var(--cyan);height:8px"></i>SPY</span></div></div>
+    <div class="bd">{% if an.daily %}<div class="chart sm"><canvas id="daily"></canvas></div>{% else %}<div class="empty"><b>No daily closes yet</b>A snapshot is stored after each US session closes.</div>{% endif %}</div></div>
+  <div class="c6 panel"><div class="hd"><h3>Trade-level returns vs SPY</h3></div>
+    <div class="bd">{% if g.closed_all %}<div class="chart sm"><canvas id="trades"></canvas></div>{% else %}<div class="empty"><b>No closed trades yet</b>Each bar will be one round trip's excess return over SPY.</div>{% endif %}</div></div>
+</div>
+
+<div class="grid g12" style="margin-bottom:14px">
+  {% for title, rows in [('By news source', an.by_source), ('By event category', an.by_event)] %}
+  <div class="c6 panel"><div class="hd"><h3>{{ title }}</h3></div><div class="bd tight tw">
+    {% if rows %}<table class="t"><thead><tr><th>{{ 'Source' if loop.first else 'Event' }}</th><th class="n">Trades</th><th class="n">Wins</th><th class="n">P&amp;L</th><th class="n">Avg vs SPY</th></tr></thead><tbody>
+    {% for r in rows %}<tr><td>{{ r.k|replace('_',' ') }}</td><td class="n">{{ r.n }}</td><td class="n">{{ r.wins }}</td><td class="n {{ 'pos' if r.pnl >= 0 else 'neg' }}">{{ r.pnl|spnl }}</td><td class="n">{{ r.avg_abn|pct }}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<div class="empty"><b>No closed trades yet</b></div>{% endif %}
+  </div></div>
+  {% endfor %}
+</div>
+
+<div class="grid g12">
+  <div class="c6 panel"><div class="hd"><h3>Source trust (learning)</h3><div class="meta">updated after each closed trade</div></div><div class="bd tight tw">
+    {% if g.trust %}<table class="t"><thead><tr><th>Source</th><th class="n">Trust now</th><th class="n">Prior</th><th class="n">Wins / losses</th><th class="n">Last 7 days</th></tr></thead><tbody>
+    {% for s in g.trust %}{% set wk = week.get(s.source) %}<tr><td>{{ s.source }}</td><td class="n"><b>{{ '%.2f'|format(s.trust) }}</b></td><td class="n mute">{{ '%.2f'|format(s.prior) }}</td><td class="n">{{ '%.0f'|format(s.alpha) }} / {{ '%.0f'|format(s.beta) }}</td>
+    <td class="n">{% if wk %}<b class="{{ 'pos' if wk.change >= 0 else 'neg' }}">{{ '%+.2f'|format(wk.change) }}</b> <span class="mute">{{ wk.win }}W {{ wk.loss }}L</span>{% else %}<span class="mute">no change</span>{% endif %}</td></tr>{% endfor %}</tbody></table>
+    {% else %}<div class="empty"><b>No sources scored yet</b>Trust starts from a prior per source and moves 0.30–0.90 as trades close. It scales size, never the risk rules.</div>{% endif %}
+  </div></div>
+  <div class="c6 panel"><div class="hd"><h3>Cost of running the system</h3><div class="meta">per US trading day</div></div><div class="bd tight tw">
+    {% if g.cost_by_day %}<table class="t"><thead><tr><th>Day (ET)</th><th class="n">AI calls</th><th class="n">AI cost</th><th class="n">Hosting/data</th><th class="n">Total</th></tr></thead><tbody>
+    {% for c in g.cost_by_day|reverse %}<tr><td class="mono">{{ c.day }}</td><td class="n">{{ c.calls }}</td><td class="n">{{ '$%.4f'|format(c.llm_usd) }}</td><td class="n">{{ '$%.2f'|format(c.hosting_usd) }}</td><td class="n"><b>{{ '$%.4f'|format(c.total_usd) }}</b></td></tr>{% endfor %}</tbody></table>
+    {% else %}<div class="empty"><b>No costs yet</b></div>{% endif %}
+  </div></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+window.addEventListener('DOMContentLoaded',function(){
+  if(!alChartDefaults())return;
+  var D={{ an.daily|tojson_safe }};
+  if(document.getElementById('daily'))new Chart(document.getElementById('daily'),{type:'bar',data:{labels:D.map(function(d){return d.day;}),datasets:[
+    {label:'Anchorline',data:D.map(function(d){return d.ret;}),backgroundColor:'rgba(31,79,216,.85)'},{label:'SPY',data:D.map(function(d){return d.spy;}),backgroundColor:'rgba(140,153,170,.7)'}]},
+    options:{maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:function(c){return c.raw==null?null:' '+c.dataset.label+': '+(c.raw>=0?'+':'')+c.raw.toFixed(2)+'%';}}}},scales:{x:{grid:{display:false}},y:{ticks:{callback:function(v){return v+'%';}}}}}});
+  var T={{ g.closed_all|map(attribute='ticker')|list|tojson }},R={{ g.closed_all|map(attribute='abnormal_ret_pct')|list|tojson_safe }};
+  if(document.getElementById('trades'))new Chart(document.getElementById('trades'),{type:'bar',data:{labels:T,datasets:[{label:'vs SPY',data:R,backgroundColor:R.map(function(v){return (v||0)>=0?'rgba(14,138,92,.8)':'rgba(196,56,46,.8)';})}]},
+    options:{maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:function(c){return c.raw==null?null:' excess vs SPY: '+(c.raw>=0?'+':'')+c.raw.toFixed(2)+'%';}}}},scales:{x:{grid:{display:false}},y:{ticks:{callback:function(v){return v+'%';}}}}}});
+});
+</script>
+{% endblock %}

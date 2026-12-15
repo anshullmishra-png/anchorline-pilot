@@ -1,0 +1,55 @@
+<script>
+(function(){var box=document.getElementById('why');if(!box)return;var chips=document.querySelectorAll('.chip');
+  chips.forEach(function(el){el.addEventListener('click',function(){
+    chips.forEach(function(x){x.setAttribute('aria-pressed','false');});el.setAttribute('aria-pressed','true');
+    box.textContent='';var b=document.createElement('b');b.textContent=el.textContent+': ';box.appendChild(b);box.appendChild(document.createTextNode(el.dataset.why));});});})();
+setInterval(function(){if(!document.hidden&&!document.querySelector('.tour-card'))location.reload();},120000);
+</script>
+<script>
+(function(){
+  var still=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // count-up for the big numbers
+  document.querySelectorAll('[data-count]').forEach(function(el){
+    var to=parseFloat(el.dataset.count)||0,dec=+(el.dataset.dec||0),sign=el.dataset.sign==='1',pre=el.dataset.prefix||'';
+    function fmt(v){var t=Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:dec,maximumFractionDigits:dec});return (v<0?'-':(sign?'+':''))+pre+t;}
+    if(still||!to){el.textContent=fmt(to);return;}
+    var t0=null,dur=1100;
+    function step(t){t0=t0||t;var k=Math.min(1,(t-t0)/dur),e=1-Math.pow(1-k,3);el.textContent=fmt(to*e);if(k<1)requestAnimationFrame(step);}
+    el.textContent=fmt(0);requestAnimationFrame(step);
+  });
+  // the line draws itself from the start (bottom left) up to today, a glowing head riding its tip;
+  // then a light pulse keeps travelling up along it
+  (function(){var line=document.getElementById('usLine');if(!line||still)return;
+    var head=document.getElementById('usHead'),pulse=document.getElementById('usPulse'),area=document.getElementById('usArea'),L=line.getTotalLength(),dur=2600,t0=null;
+    line.style.strokeDasharray=L;line.style.strokeDashoffset=L;if(area)area.style.opacity=0;head.setAttribute('opacity',1);
+    function ease(k){return k<.5?2*k*k:1-Math.pow(-2*k+2,2)/2;}
+    function draw(t){t0=t0||t;var k=Math.min(1,(t-t0)/dur),e=ease(k),pt=line.getPointAtLength(L*e);
+      line.style.strokeDashoffset=L*(1-e);head.setAttribute('cx',pt.x);head.setAttribute('cy',pt.y);if(area)area.style.opacity=e;
+      if(k<1)requestAnimationFrame(draw);else{head.setAttribute('opacity',0);loop();}}
+    function loop(){var seg=Math.min(140,L*.25);pulse.style.strokeDasharray=seg+' '+(L+seg);pulse.setAttribute('opacity',1);
+      pulse.animate([{strokeDashoffset:seg},{strokeDashoffset:-L}],{duration:Math.max(2200,L*2.2),iterations:Infinity,easing:'ease-in-out'});}
+    requestAnimationFrame(draw);})();
+  // news flowing through the filter: dots enter, most drop out at each step in line with real pass rates
+  var g=document.getElementById('dots');if(!g||still)return;
+  var W=+g.dataset.w,H=+g.dataset.h,CW=+g.dataset.cw,HS=g.dataset.hs.split(',').map(Number),C=g.dataset.counts.split(',').map(Number);
+  if(!C[0])return;
+  var NS='http://www.w3.org/2000/svg',dots=[],last=0,acc=0;
+  function half(x){var i=Math.min(HS.length-1,Math.floor(x/CW)),fx=x-i*CW,a=CW*.18,b=CW*.82;
+    if(fx<a&&i>0){var k=(fx+CW-b)/(a+CW-b);return (HS[i-1]+(HS[i]-HS[i-1])*k)/2;}
+    if(fx>b&&i<HS.length-1){var k2=(fx-b)/(a+CW-b);return (HS[i]+(HS[i+1]-HS[i])*k2)/2;}return HS[i]/2;}
+  function fate(){for(var i=0;i<C.length-1;i++){var p=C[i]?Math.pow(C[i+1]/C[i],.4):0;if(!(Math.random()<p))return i;}return C.length-1;}
+  function spawn(){var c=document.createElementNS(NS,'circle');c.setAttribute('r',(1.6+Math.random()*1.6).toFixed(1));g.appendChild(c);
+    dots.push({el:c,x:CW*.18,r:Math.random()*1.7-.85,v:120+Math.random()*60,stop:fate(),fall:0,o:.95});}
+  function tick(t){if(!last)last=t;var dt=Math.min(.05,(t-last)/1000);last=t;
+    if(!document.hidden){acc+=dt*16;while(acc>=1&&dots.length<170){spawn();acc--;}}
+    for(var j=dots.length-1;j>=0;j--){var d=dots[j],edge=d.stop<C.length-1?d.stop*CW+CW*.82:W+20;
+      if(d.x<edge){d.x+=d.v*dt;}else if(d.stop<C.length-1){if(!d.f){d.el.style.fill='#9AA6B5';d.f=1;}d.fall+=dt*90;d.o-=dt*1.6;d.x+=d.v*dt*.25;}else{d.o-=dt*2;d.x+=d.v*dt;}
+      var y=H/2+d.r*half(Math.min(d.x,W-1))+d.fall;
+      if(d.o<=0||d.x>W+30){d.el.remove();dots.splice(j,1);continue;}
+      d.el.setAttribute('cx',d.x.toFixed(1));d.el.setAttribute('cy',y.toFixed(1));d.el.setAttribute('opacity',Math.max(0,d.o).toFixed(2));}
+    requestAnimationFrame(tick);}
+  requestAnimationFrame(tick);
+})();
+</script>
+{% include "_tour.html" %}

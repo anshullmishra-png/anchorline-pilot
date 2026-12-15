@@ -1,0 +1,17 @@
+{
+  "regions": [
+    "cle1"
+  ],
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 60,
+      "includeFiles": "{anchorline,evals}/**"
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/index?__p=/$1"
+    }
+  ]
+}
