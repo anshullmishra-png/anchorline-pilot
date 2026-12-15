@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta, timezone
 
 import pytest
 
@@ -97,3 +97,12 @@ def test_sessions_and_iso():
     assert nth_session(s, date(2026, 12, 17), 3) == date(2026, 12, 21)
     assert nth_session(s, date(2026, 12, 12), 1) == date(2026, 12, 14)  # Saturday -> Monday
     assert parse_iso("2026-12-14T15:00:01.123456789Z").microsecond == 123456
+    # Alpaca sends fractional seconds in several widths, with Z or with an offset.
+    assert parse_iso("2024-05-20T13:23:01.24795Z").microsecond == 247950        # five digits
+    assert parse_iso("2024-05-20T13:30:00.865454Z").microsecond == 865454       # six digits
+    off = parse_iso("2024-05-20T13:30:00.865454+05:30")                         # offset, not Z
+    assert off.microsecond == 865454
+    assert off.utcoffset() == timedelta(hours=5, minutes=30)
+    plain = parse_iso("2026-12-14T15:00:01Z")                                   # no fraction at all
+    assert plain.microsecond == 0
+    assert plain.tzinfo is timezone.utc

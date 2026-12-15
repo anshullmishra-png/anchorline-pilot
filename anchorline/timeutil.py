@@ -31,9 +31,11 @@ def parse_iso(s: str | None) -> datetime | None:
     # Alpaca sometimes returns nanoseconds; trim fractional part to microseconds
     if "." in s:
         head, rest = s.split(".", 1)
-        frac = "".join(ch for ch in rest if ch.isdigit())
-        tz = rest[len(frac):]
-        s = f"{head}.{frac[:6]}{tz}"
+        i = 0
+        while i < len(rest) and rest[i].isdigit():
+            i += 1
+        frac, tz = rest[:i], rest[i:]
+        s = f"{head}.{frac[:6].ljust(6, '0')}{tz}"
     dt = datetime.fromisoformat(s)
     if dt.tzinfo is None:
         dt = dt.replace(tzinfo=UTC)
