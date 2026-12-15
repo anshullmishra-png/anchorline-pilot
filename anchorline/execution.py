@@ -21,6 +21,38 @@ PROPOSAL_TTL_HOURS = 20     # a proposal not executed by then expires
 ACTIVE = ("submitting", "submitted", "open", "exiting")
 
 
+def _hhmm_minus(hhmm: str, minutes: int) -> str:
+    h, m = map(int, hhmm.split(":"))
+    t = max(0, h * 60 + m - minutes)
+    return f"{t // 60:02d}:{t % 60:02d}"
+
+
+def for_todays_close(cond, close_hhmm: str | None):
+    """On an early-close day (e.g. 13:00 ET on 24 Dec) pull the sell time and buy cut-offs forward so day-3 sells
+    happen before the close: sell 30 min before it, stop buying 60 min before it. Normal days are unchanged."""
+    if not close_hhmm or close_hhmm >= "16:00":
+        return cond
+    sweep = min(cond.exit_sweep_et, _hhmm_minus(close_hhmm, 30))
+    cutoff = _hhmm_minus(close_hhmm, 60)
+    return cond.model_copy(update={"exit_sweep_et": sweep,
+                                   "entry_cutoff_et": min(cond.entry_cutoff_et, cutoff),
+                                   "last_day_entry_cutoff_et": min(cond.last_day_entry_cutoff_et, cutoff)})
+
+
+def todays_close(alp: Alpaca, d: date) -> str | None:
+    key = f"close:{d.isoformat()}"
+    cached = db.kv_get(key)
+    if cached:
+        return cached
+    try:
+        c = alp.close_time(d)
+    except Exception:
+        return None  # calendar unavailable: keep the normal times
+    if c:
+        db.kv_set(key, c)
+    return c
+
+
 def sessions_around(alp: Alpaca, d: date) -> list[date]:
     cached = db.kv_get(f"sessions:{d.isoformat()}")
     if cached:
@@ -72,7 +104,8 @@ def enter_pending(alp: Alpaca) -> dict:
                         .order_by(db.trades.c.score_total.desc()))
     if not proposals:
         return stats
-    version, cond = cmod.current()
+    version, stored = cmod.current()
+    cond = for_todays_close(stored, todays_close(alp, now_et().date()))
     for p in proposals:
         # atomic claim
         if db.run(db.trades.update().where(db.trades.c.id == p["id"]).where(db.trades.c.status == "proposed")
@@ -235,7 +268,8 @@ def exits_and_guards(alp: Alpaca) -> dict:
     stats = {"exits": 0, "failed": 0, "breaches": 0}
     s = settings()
     now = now_et()
-    version, cond = cmod.current()
+    version, stored = cmod.current()
+    cond = for_todays_close(stored, todays_close(alp, now_et().date()))
     book = build_book(alp)
     # 1. breaches (should never happen): record loudly, halt entries
     for b in breaches(book, cond):
@@ -243,7 +277,7 @@ def exits_and_guards(alp: Alpaca) -> dict:
         if db.claim(f"breach:{now.date()}:{b[:80]}"):
             db.log_event("breach", "rule_breach", b)
     if book.cash < 0 and not cond.paused:
-        new, _, _ = cmod.apply_diff(cond, {"paused": True}, s.authorized_domain)
+        new, _, _ = cmod.apply_diff(stored, {"paused": True}, s.authorized_domain)
         cmod.save(new, None, "Automatic halt: cash went negative", {})
     # 2. exits
     open_trades = db.rows(select(db.trades).where(db.trades.c.status.in_(("open", "exiting"))))
@@ -273,7 +307,7 @@ def exits_and_guards(alp: Alpaca) -> dict:
         _sell(alp, sym)
     # 4. one-shot flatten instruction is consumed once everything is flat
     if cond.flatten_now and not book.positions:
-        new, _, _ = cmod.apply_diff(cond, {"flatten_now": False}, s.authorized_domain)
+        new, _, _ = cmod.apply_diff(stored, {"flatten_now": False}, s.authorized_domain)
         cmod.save(new, None, "Flatten instruction completed: all positions sold", {})
     return stats
 

@@ -77,6 +77,11 @@ class Alpaca:
         data = self._req("GET", f"{self.t}/v2/calendar", params={"start": start.isoformat(), "end": end.isoformat()})
         return [date.fromisoformat(x["date"]) for x in data]
 
+    def close_time(self, d: date) -> str | None:
+        """Market close for a day as HH:MM US Eastern (e.g. '13:00' on an early-close day); None if closed."""
+        data = self._req("GET", f"{self.t}/v2/calendar", params={"start": d.isoformat(), "end": d.isoformat()})
+        return data[0]["close"][:5] if data else None
+
     def asset(self, symbol: str) -> dict | None:
         try:
             return self._req("GET", f"{self.t}/v2/assets/{symbol}")
