@@ -73,11 +73,13 @@ docs/build_plan.md      decision analysis, rubric and plan
    python evals/run_evals.py                 # every Critical case must pass
    ```
 6. **Vercel:** use Add New Project and import this GitHub repo (framework: Other). Add every `.env` variable under Settings, then Environment Variables. Deploy, then set `PUBLIC_URL` to the deployment URL and redeploy.
-7. **Scheduler (primary):** at cron-job.org (free), create two jobs:
-   - `GET {PUBLIC_URL}/api/cron/fast`, every **2 minutes**, header `Authorization: Bearer <CRON_SECRET>`
-   - `GET {PUBLIC_URL}/api/cron/think`, every **3 minutes**, same header, timeout 60 s
+7. **Scheduler (primary): cron-job.org**, three jobs, each with header `Authorization: Bearer <CRON_SECRET>`:
+   - `GET {PUBLIC_URL}/api/cron/fast` every **2 minutes** (about 5 s, answers directly)
+   - `GET {PUBLIC_URL}/api/cron/think?async=1` every **3 minutes**
+   - `GET {PUBLIC_URL}/api/cron/analyse?async=1` every **2 minutes**
 
-   Vercel's free Hobby plan only allows daily crons, hence the external trigger. (On Vercel Pro you could use native crons.)
+   cron-job.org waits at most 30 s and switches off jobs that keep failing, while think and analyse need up to
+   about 55 s. With `?async=1` the call starts the job as its own Vercel run and answers within a few seconds.
 8. **Scheduler (backup) and watchdog:** these are already in `.github/workflows/` (`cron.yml`, `watchdog.yml`). In GitHub, open Settings, then Secrets and variables, then Actions. Add a **variable** `APP_URL` (your deployment URL, no trailing slash) and a **secret** `CRON_SECRET`. Do not also copy `docs/cron-backup.workflow.yml`: it is the same workflow and would create a duplicate. Duplicate calls are harmless.
 
 ## Shakedown (Wed 16 Dec, from 20:00 IST)
