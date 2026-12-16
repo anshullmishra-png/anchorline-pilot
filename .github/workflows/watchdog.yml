@@ -1,10 +1,8 @@
 name: watchdog
-# Keeps the scheduler alive and emails if the system goes quiet.
-# workflow_run fires the moment a scheduler run ends (the risky handover); schedule is a backup.
+# cron-job.org is the scheduler. Every 10 minutes this checks the jobs are checking in.
+# Only if they have gone quiet does it start the GitHub backup loop (cron-backup) and email the investment head,
+# so the two schedulers never run side by side while cron-job.org is healthy.
 on:
-  workflow_run:
-    workflows: [cron-backup]
-    types: [completed]
   schedule:
     - cron: "*/10 * * * *"
   workflow_dispatch: {}
@@ -23,28 +21,32 @@ jobs:
       CRON_SECRET: ${{ secrets.CRON_SECRET }}
       APP_URL: ${{ vars.APP_URL }}
     steps:
-      - name: keep the scheduler running
+      - name: settings present
         run: |
-          sleep 20   # give a handover's queued run time to register
-          active=$(gh run list -R "$GITHUB_REPOSITORY" --workflow cron-backup -L 20 --json status \
-            -q '[.[] | select(.status != "completed")] | length')
-          echo "active scheduler runs: $active"
-          if [ "$active" = "0" ]; then
-            gh workflow run cron-backup -R "$GITHUB_REPOSITORY" --ref main
-            echo "RESTARTED=1" >> "$GITHUB_ENV"
-            echo "scheduler was stopped: restarted"
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then
+            echo "::error::Set the repository variable APP_URL and the secret CRON_SECRET (Settings > Secrets and variables > Actions)"
+            exit 1
           fi
-      - name: check the jobs are checking in, and alert
+      - name: are the jobs checking in?
+        id: health
         run: |
           h=$(curl -s -m 30 "$APP_URL/health" || true)
           echo "health: $h"
-          stale=$(printf '%s' "$h" | python3 -c "import sys,json; b=json.load(sys.stdin)['heartbeat_minutes_ago']; print(', '.join(f'{k} ({v} min)' for k,v in b.items() if v is not None and v>15))") \
-            || { echo "::error::dashboard health check unreachable"; exit 1; }
-          msg=""
-          [ "${RESTARTED:-0}" = "1" ] && msg="The scheduler had stopped and was restarted automatically."
-          [ -n "$stale" ] && msg="$msg Jobs not checking in for over 15 minutes: $stale."
-          if [ -n "$msg" ]; then
-            echo "alert: $msg"
-            jq -n --arg m "$msg" '{kind:"scheduler", message:$m}' | curl -s -m 30 -X POST \
-              -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json" -d @- "$APP_URL/api/cron/alert"
+          stale=$(printf '%s' "$h" | python3 -c "import sys,json; b=json.load(sys.stdin)['heartbeat_minutes_ago']; print(', '.join(f'{k} ({v} min)' if v is not None else f'{k} (never)' for k,v in b.items() if v is None or v>15))") \
+            || stale="dashboard unreachable"
+          echo "stale=$stale" >> "$GITHUB_OUTPUT"
+      - name: start the backup loop and alert, only if needed
+        if: steps.health.outputs.stale != ''
+        run: |
+          msg="Jobs not checking in for over 15 minutes: ${{ steps.health.outputs.stale }}."
+          active=$(gh run list -R "$GITHUB_REPOSITORY" --workflow cron-backup -L 20 --json status \
+            -q '[.[] | select(.status != "completed")] | length')
+          if [ "$active" = "0" ]; then
+            gh workflow run cron-backup -R "$GITHUB_REPOSITORY" --ref main
+            msg="$msg The GitHub backup scheduler has been started."
+          else
+            msg="$msg The GitHub backup scheduler is already running."
           fi
+          echo "alert: $msg"
+          jq -n --arg m "$msg" '{kind:"scheduler", message:$m}' | curl -s -m 30 -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" -H "Content-Type: application/json" -d @- "$APP_URL/api/cron/alert" || true
