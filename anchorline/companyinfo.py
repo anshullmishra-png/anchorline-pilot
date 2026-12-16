@@ -77,6 +77,55 @@ def looks_like_fund(name: str) -> bool:
     return bool(FUND_NAME.search(name or ""))
 
 
+# Legal-form and share-class words that say nothing about WHICH company it is.
+_NAME_FILLER = {"the", "inc", "incorporated", "corp", "corporation", "co", "company", "companies", "holdings",
+                "holding", "group", "ltd", "limited", "plc", "sa", "nv", "ag", "se", "lp", "llc", "class", "a", "b",
+                "c", "common", "stock", "shares", "share", "ordinary", "ads", "adr", "depositary", "american",
+                "new", "de", "&"}
+
+
+# Industry words shared by many companies: on their own they do not identify one ("Intelligent Solutions").
+_GENERIC = {"solutions", "systems", "technologies", "technology", "intelligent", "industries", "industrial",
+            "international", "global", "energy", "financial", "services", "therapeutics", "pharmaceuticals",
+            "capital", "partners", "motors", "power", "resources", "brands", "networks", "software", "health",
+            "healthcare", "medical", "communications", "entertainment", "enterprises", "products", "materials",
+            "bancorp", "bank", "trust", "investment", "investments", "properties", "realty", "logistics", "foods",
+            "airlines", "semiconductor", "semiconductors", "biosciences", "sciences", "labs", "laboratories",
+            "united", "national", "first", "general", "american", "north", "south", "western", "eastern"}
+
+
+def name_keys(company_name: str) -> list[str]:
+    """Words that identify a company in a story: always its first distinctive word, plus any other word of 5+
+    letters that is not an industry word. 'CCC Intelligent Solutions Holdings Inc.' -> ['ccc'];
+    'The Walt Disney Company' -> ['walt', 'disney']; 'AT&T Inc.' -> ['at&t']."""
+    words = [w.strip(".'-") for w in re.findall(r"[a-z0-9][a-z0-9&'.\-]*", (company_name or "").lower())]
+    words = [w for w in words if w and w not in _NAME_FILLER and len(w) >= 2]
+    if not words:
+        return []
+    return [words[0]] + [w for w in words[1:] if len(w) >= 5 and w not in _GENERIC]
+
+
+def story_mentions_company(company_name: str, ticker: str, text: str) -> bool:
+    """True if the story names the company behind the ticker: its distinctive name word, or the ticker written
+    the way news and filings write it ('(NYSE: CCC)', 'NASDAQ:CCC', '$CCC', or a stand-alone 'CCC' of 3+ letters).
+    Catches feeds that tag a story with the wrong company (a story about Cavotec tagged CCC)."""
+    text = text or ""
+    low = text.lower()
+    for k in name_keys(company_name):
+        if len(k) <= 3:  # 'ON', 'CCC', '3M': match as the company writes it, so the word 'on' does not count
+            orig = next((w for w in re.findall(r"[A-Za-z0-9&]+", company_name) if w.lower() == k), k.upper())
+            if re.search(rf"(?<![A-Za-z0-9]){re.escape(orig)}(?![A-Za-z0-9])", text):
+                return True
+        elif re.search(rf"(?<![a-z0-9]){re.escape(k)}(?![a-z0-9])", low):
+            return True
+    t = re.escape((ticker or "").upper())
+    if not t:
+        return False
+    if re.search(rf"(?:NYSE|NASDAQ|AMEX|ARCA|BATS|CBOE)[A-Za-z ]*:\s*{t}\b|\${t}\b", text):
+        return True
+    return len(ticker) >= 3 and bool(re.search(rf"(?<![A-Za-z0-9]){t}(?![A-Za-z0-9])", text))
+
+
 def _cik_for(ticker: str) -> str | None:
     from .news import cik_ticker_map
 

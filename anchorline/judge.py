@@ -233,6 +233,11 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
     if len(text) < 200:
         _reject(tid, r, ticker, "verify", "no article text available to verify a quote")
         return "rejected"
+    # the feed's ticker tag can be wrong (a story about Cavotec tagged CCC): code checks the story names the company
+    if ctx.get("name") and not companyinfo.story_mentions_company(ctx["name"], ticker, r["headline"] + " " + text):
+        _reject(tid, r, ticker, "verify", f"the story never names {ctx['name']} ({ticker}); the news feed may have "
+                "tagged it with the wrong company", ref_price=ctx["price"])
+        return "rejected"
     # 2. related news in the last 24h (conflicts)
     try:
         related = [f"{n.get('created_at','')[:16]} {n.get('headline','')}"
