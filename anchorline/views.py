@@ -643,7 +643,10 @@ def pilot_days(now: datetime | None = None) -> list[dict]:
     for d in weekday_sessions(s.pilot_start, s.pilot_end):
         state = "past" if act is None or d < act else ("today" if d == act else "next")
         opens = datetime.combine(d, datetime.min.time(), ET).replace(hour=9, minute=30)
-        out.append({"d": d, "state": state, "when": "live" if state == "today" and now >= opens else "tonight"})
+        # "tonight" only when it opens within 18 h (from the previous US close on); before the pilot starts
+        # the first session can be a day or more away, and calling it "tonight" misleads readers in India
+        when = "live" if now >= opens else ("tonight" if opens - now <= timedelta(hours=18) else "next")
+        out.append({"d": d, "state": state, "when": when if state == "today" else "tonight"})
     return out
 
 

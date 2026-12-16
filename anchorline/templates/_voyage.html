@@ -29,7 +29,7 @@
         {% endfor %}
       </svg>
       <div class="dayx" style="grid-template-columns:repeat({{ v.days|length }},1fr)">
-        {% for d in v.days %}<div class="{{ d.state }}"><b>{{ d.d.strftime('%a') }}{% if d.state == 'today' %} · {{ 'live' if d.when == 'live' else 'tonight' }}{% endif %}</b>{{ d.d.strftime('%d %b') }}</div>{% endfor %}
+        {% for d in v.days %}<div class="{{ d.state }}"><b>{{ d.d.strftime('%a') }}{% if d.state == 'today' %} · {{ {'live': 'live', 'tonight': 'tonight'}.get(d.when, 'next') }}{% endif %}</b>{{ d.d.strftime('%d %b') }}</div>{% endfor %}
       </div>
     </div>
 {% endif %}{% endmacro %}

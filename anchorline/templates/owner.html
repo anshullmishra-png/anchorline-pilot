@@ -44,7 +44,7 @@
             <span class="dbar {{ cls }} {{ 'neg' if v < 0 }}" style="--h:{{ [ (v|abs) / mx * 100, 1.5]|max|round(1) }}%"><em>{{ '%+.2f'|format(v) }}%</em></span>{% endif %}{% endfor %}
             {% if b.state == 'next' %}<span class="tocome">To come</span>{% endif %}
           </div>
-          <div class="db-lab"><b>{{ b.d.strftime('%a') }}{% if b.state == 'today' %} · {{ 'live' if todays and todays[0].when == 'live' else 'tonight' }}{% endif %}</b>{{ b.d.strftime('%d %b') }}</div>
+          <div class="db-lab"><b>{{ b.d.strftime('%a') }}{% if b.state == 'today' %} · {{ {'live': 'live', 'tonight': 'tonight'}.get(todays[0].when, 'next') if todays else 'tonight' }}{% endif %}</b>{{ b.d.strftime('%d %b') }}</div>
           <div class="db-verdict">{% if b.us is not none and b.spy is not none %}{% set dd = b.us - b.spy %}<span class="{{ 'upn' if dd >= 0 else 'downn' }}">{{ 'Beat' if dd >= 0 else 'Behind' }} by {{ '%.2f'|format(dd|abs) }}</span>{% elif b.state == 'next' %}&nbsp;{% else %}No data{% endif %}</div>
         </div>{% endfor %}
       </div>

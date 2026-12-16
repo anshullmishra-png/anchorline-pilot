@@ -313,3 +313,16 @@ def test_the_loading_screen_fetch_and_scripts_get_the_full_home_page(client):
     for headers, path in ((dict(NAV, **{"X-Al-Full": "1"}), "/"), ({}, "/"), (NAV, "/?full=1")):
         r = client.get(path, headers=headers)
         assert r.status_code == 200 and "Three views, one system" in r.text and 'id="al-loader"' not in r.text
+
+
+def test_first_session_a_day_away_is_not_tonight(monkeypatch):
+    """Wed 16 Dec 19:00 IST, pilot starts Thu 17 Dec: Thursday is next, not tonight (tonight is Wednesday's session)."""
+    from datetime import date, datetime
+    from anchorline import views
+    from anchorline.timeutil import ET, IST
+    monkeypatch.setattr(views, "settings", lambda: type("S", (), {"pilot_start": date(2026, 12, 17), "pilot_end": date(2026, 12, 24)})())
+    days = views.pilot_days(datetime(2026, 12, 16, 19, 0, tzinfo=IST))
+    assert (days[0]["state"], days[0]["when"]) == ("today", "next")
+    # Thu 17 Dec 10:00 IST is Wed 23:30 ET: Thursday's session opens in 10 h, so it is tonight
+    assert views.pilot_days(datetime(2026, 12, 17, 10, 0, tzinfo=IST))[0]["when"] == "tonight"
+    assert views.pilot_days(datetime(2026, 12, 17, 10, 0, tzinfo=ET))[0]["when"] == "live"
