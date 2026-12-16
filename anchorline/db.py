@@ -227,11 +227,28 @@ def engine() -> Engine:
     return _engine
 
 
+# A connection that dies silently (a half-open socket after a network blip or a Neon restart) used to make the next
+# query wait until Vercel killed the request at 60 s: a page that never loads, or a job that never finishes.
+# These make a dead connection fail within ~20 s instead, so the request errors and the next tick reconnects.
+# (A server-side statement_timeout is not set here: Neon's pooler shares sessions between clients, so a
+# per-connection setting would not reliably apply.)
+PG_CONNECT_ARGS = {
+    "connect_timeout": 10,        # seconds to open a connection
+    "keepalives": 1,              # probe a quiet connection ...
+    "keepalives_idle": 10,        # ... after 10 s of silence
+    "keepalives_interval": 5,     # ... every 5 s
+    "keepalives_count": 3,        # ... and give up after 3 unanswered probes
+    "tcp_user_timeout": 20000,    # ms: drop the connection if sent data goes unacknowledged this long
+}
+
+
 def _pooled(url: str) -> Engine:
     """Reuse connections within a warm function instance. Opening a new TLS connection to Neon for every query
     cost ~0.1-0.2 s each (a 50-item news page took ~20 s). pre_ping drops connections Neon closed while the
     compute scaled to zero; recycle keeps them younger than Neon's idle timeout."""
-    return create_engine(url, pool_size=3, max_overflow=7, pool_pre_ping=True, pool_recycle=240, pool_timeout=10)
+    args = dict(PG_CONNECT_ARGS) if url.startswith("postgresql") else {}
+    return create_engine(url, pool_size=3, max_overflow=7, pool_pre_ping=True, pool_recycle=240, pool_timeout=10,
+                         connect_args=args)
 
 
 def use_engine(url: str) -> Engine:
