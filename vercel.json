@@ -1,6 +1,6 @@
 {
   "regions": [
-    "cle1"
+    "iad1"
   ],
   "functions": {
     "api/index.py": {
