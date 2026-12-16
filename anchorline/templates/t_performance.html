@@ -4,7 +4,7 @@
 {% set a = g.account %}{% set p = g.pilot %}
 <div class="ph1">
   <div><div class="eyebrow">Results for the whole pilot</div><h1>Is the strategy working?</h1>
-    <div class="sub">Actual results only. Trade-level returns are measured against SPY over the exact same holding period.</div></div>
+    <div class="sub">Returns against the S&amp;P 500 over the same holding periods.</div></div>
 </div>
 <div class="strip" style="margin-bottom:14px">
   <div class="stat"><div class="l">Anchorline</div><div class="v {{ 'pos' if a.pilot_ret_pct >= 0 else 'neg' }}">{{ a.pilot_ret_pct|pct }}</div><div class="s">{{ a.pilot_pnl|spnl }}</div></div>

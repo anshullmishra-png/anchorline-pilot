@@ -16,159 +16,68 @@
 <body>
 {% set view = "karthik" %}{% include "_ov_bar.html" %}
 
-<section class="band" aria-labelledby="headline">
+<section class="band calm" aria-labelledby="headline">
   <div class="wrap">
-    <div class="band-top">
-      <div>
-        <div class="kicker">
-          {% if brief.attention %}<span class="state att"><i></i>Needs a look</span>{% else %}<span class="state"><i></i>All systems running</span>{% endif %}
-          <span>Paper money, real prices</span>
-          <span>{% if todays %}Trading day {{ days.index(todays[0]) + 1 }} of {{ days|length }}{{ ', live now' if todays[0].when == 'live' else ', opens 8 pm IST' }}{% elif countdown.ended %}Pilot finished{% else %}No trading today{% endif %}</span>
-        </div>
-        {% if p.open == 0 and p.completed == 0 %}
-          <h1 class="headline" id="headline">No trades yet. All {{ a.equity|usd0 }} is safe in cash.</h1>
-          <p class="lede">The AI read {{ '{:,}'.format(steps_n[0] or 0) }} news items in the last 24 hours and none was strong enough to buy.{% if diff is not none and p.spy_ret_pct < 0 %} Holding cash has kept us ahead of the S&amp;P 500, which is down {{ '%.2f'|format(-p.spy_ret_pct) }}%.{% endif %}</p>
-        {% elif diff is not none %}
-          <h1 class="headline" id="headline">{{ 'Beating' if diff >= 0 else 'Trailing' }} the market by {{ '%.2f'|format(diff|abs) }} points.</h1>
-          <p class="lede">{{ p.open }} stock{{ '' if p.open == 1 else 's' }} held right now and {{ p.completed }} of {{ p.target }} trades completed. Every pin on the line below is a real buy or sell.</p>
-        {% else %}
-          <h1 class="headline" id="headline">The portfolio is {{ a.pilot_ret_pct|pct }} since the start.</h1>
-        {% endif %}
-        {% if brief.attention %}<div class="attn">{% for x in brief.attention %}{{ x }}<br>{% endfor %}</div>{% endif %}
-      </div>
-      <div class="score" aria-label="Our return against the S&P 500">
-        <div class="lab">{{ 'Ahead of' if (diff or 0) >= 0 else 'Behind' }} the S&amp;P 500</div>
-        <div class="big {{ 'neg' if (diff or 0) < 0 }}"><span data-count="{{ diff or 0 }}" data-dec="2" data-sign="1">{{ '%+.2f'|format(diff or 0) }}</span><small>points</small></div>
-        <dl>
-          <dt>Anchorline</dt><dd class="{{ 'upn' if a.pilot_ret_pct > 0 else ('downn' if a.pilot_ret_pct < 0 else '') }}">{{ '%+.2f'|format(a.pilot_ret_pct) }}%</dd>
-          <dt>S&amp;P 500</dt><dd class="{{ 'upn' if (p.spy_ret_pct or 0) > 0 else ('downn' if (p.spy_ret_pct or 0) < 0 else '') }}">{{ p.spy_ret_pct|pct }}</dd>
-          <dt>Portfolio value</dt><dd>{{ a.equity|usd0 }}</dd>
-          <dt>Cash</dt><dd>{{ '%.0f'|format(a.cash_pct) }}%</dd>
-        </dl>
-      </div>
+    <div class="kicker">
+      {% if brief.attention %}<span class="state att"><i></i>Needs a look</span>{% else %}<span class="state"><i></i>All systems running</span>{% endif %}
+      <span>{% if todays %}Day {{ days.index(todays[0]) + 1 }} of {{ days|length }}{% elif countdown.ended %}Pilot finished{% else %}No trading today{% endif %}</span>
     </div>
-
+    {% if p.open == 0 and p.completed == 0 %}
+      <h1 class="headline" id="headline">No trades yet. All {{ a.equity|usd0 }} is in cash.</h1>
+    {% elif diff is not none %}
+      <h1 class="headline" id="headline">{{ 'Up' if a.pilot_ret_pct >= 0 else 'Down' }} {{ '%.2f'|format(a.pilot_ret_pct|abs) }}%, <span class="{{ 'hl' if diff >= 0 else 'hl neg' }}">{{ '%.2f'|format(diff|abs) }} points {{ 'ahead of' if diff >= 0 else 'behind' }}</span> the S&amp;P 500.</h1>
+    {% else %}
+      <h1 class="headline" id="headline">{{ 'Up' if a.pilot_ret_pct >= 0 else 'Down' }} <span class="hl">{{ '%.2f'|format(a.pilot_ret_pct|abs) }}%</span> since the start.</h1>
+    {% endif %}
     {% from "_voyage.html" import voyage_chart %}{{ voyage_chart(voyage, p.start_equity|usd0, true) }}
   </div>
 </section>
 
-<main class="wrap">
-  {% from "_trail.html" import trail_list %}
-  <section class="sec" aria-labelledby="trail-h">
-    <div class="sh"><h2 id="trail-h">{{ 'Latest trade, traced to its source' if trail_t and trail_t.entry_filled_at else 'Latest idea, traced to its source' }}</h2>{% if trail_t %}<a href="{{ link('/karthik/idea/' ~ trail_t.id) }}">Open the full memo</a>{% endif %}</div>
-    <p class="sp">Every step is dated and tagged with who decided it: the news source, the AI, plain code, or the broker. Nothing is bought unless every step passes.</p>
-    <div class="trailbox">
-      <div class="tcard">
-        {% if trail_t %}
-        <div class="hd2"><span class="ey">{{ 'Bought' if trail_t.entry_filled_at else ('Passed on' if trail_t.status in ('rejected','error') else 'In progress') }} · {{ trail_t.id }}</span>{% if trail_t.score_total is not none %}<span class="mono" style="font-size:13px">{{ trail_t.score_total }}/100</span>{% endif %}</div>
-        <h3><span class="mono">{{ trail_t.ticker }}</span>{% if trail_t.company %} <span style="font-weight:500;color:var(--ink2)">{{ trail_t.company }}</span>{% endif %}</h3>
-        <p class="sub">{{ trail_t.headline|truncate(160) }}</p>
-        {{ trail_list(trail, trail_t) }}
-        {% else %}
-        <div class="empty"><b>No idea has reached the AI yet</b>The first story that passes the quick screen will appear here as a dated chain, from the article to the broker.</div>
-        {% endif %}
-      </div>
-      {% include "_pulse.html" %}
-    </div>
+<main class="wrap calm-main">
+  <section class="tiles" aria-label="Right now">
+    <a class="tile" href="{{ link('/karthik/portfolio') }}">
+      <span class="tl-k">Holding</span>
+      <span class="tl-v">{{ g.open|length }} <small>stock{{ '' if g.open|length == 1 else 's' }} · {{ '%.0f'|format(a.cash_pct) }}% cash</small></span>
+      {% if g.open %}<span class="tl-list">{% for t in g.open[:3] %}<span><b>{{ t.ticker }}</b> <i class="{{ 'up' if (t.unrealized_pct or 0) >= 0 else 'down' }}">{{ t.unrealized_pct|pct }}</i></span>{% endfor %}</span>
+      {% else %}<span class="tl-list mute">Nothing held</span>{% endif %}
+    </a>
+    <a class="tile" href="{{ link('/karthik/desk', w='24h') }}">
+      <span class="tl-k">Today</span>
+      {% set td = today or {'bought':[], 'sold':[], 'turned_down':0} %}
+      <span class="tl-v trio"><span>{{ td.bought|length }}<small>bought</small></span><span>{{ td.sold|length }}<small>sold</small></span><span>{{ td.turned_down }}<small>passed on</small></span></span>
+      <span class="tl-list mute" id="nx" data-next="{{ next_chk or '' }}" data-open="{{ 1 if clock.is_open else 0 }}" data-next-open="{{ clock.next_open or '' }}"><span id="nx-t">Watching the news</span></span>
+    </a>
+    {% if brief.attention %}
+    <a class="tile att" href="{{ link('/karthik/system') }}">
+      <span class="tl-k">Needs a look</span>
+      <span class="tl-v">{{ brief.attention|length }} <small>item{{ '' if brief.attention|length == 1 else 's' }}</small></span>
+      <span class="tl-list">{{ brief.attention[0]|truncate(70) }}</span>
+    </a>
+    {% else %}
+    <a class="tile ok" href="{{ link('/karthik/system') }}">
+      <span class="tl-k">Health</span>
+      <span class="tl-v">All clear</span>
+      <span class="tl-list mute">{{ r.breaches|length }} rule breaches · nothing flagged</span>
+    </a>
+    {% endif %}
   </section>
 
-  <section class="sec" aria-labelledby="flow-h">
-    <div class="sh"><h2 id="flow-h">How a trade happens</h2>
-      <div class="seg" role="group" aria-label="Time period">{% for k, lab in [('24h','24 hours'),('72h','3 days'),('pilot','Whole pilot')] %}<a href="{{ link('/karthik', w=k) }}" class="{{ 'on' if w == k }}">{{ lab }}</a>{% endfor %}</div></div>
-    <p class="sp">Every news story is filtered through five steps before any money is used. The band narrows as ideas drop out.</p>
-    {% set labels = [('News read', 'Articles and company filings the system picked up.'), ('Worth a closer look', 'About one company, recent, and tradeable.'),
-                     ('Scored ' ~ c.min_score ~ ' or more', 'The AI rates each story out of 100.'), ("Beat the devil's advocate", 'A second AI argues against the trade.'),
-                     ('Bought', 'Safety limits checked, order placed.')] %}
-    {% set ns = namespace(stop=none) %}{% for n in steps_n %}{% if ns.stop is none and not n %}{% set ns.stop = loop.index %}{% endif %}{% endfor %}
-    <div class="flow" style="overflow:hidden">
-      <svg viewBox="0 0 {{ ribbon.w }} {{ ribbon.h }}" aria-hidden="true">
-        <defs><linearGradient id="rg" x1="0" x2="1"><stop offset="0" stop-color="#7FD7A9"/><stop offset=".6" stop-color="#0E8A52"/><stop offset="1" stop-color="#0E8A52"/></linearGradient></defs>
-        <polygon points="{{ ribbon.points }}" fill="url(#rg)"/>
-        <g class="dots" id="dots" data-cw="{{ ribbon.cw }}" data-h="{{ ribbon.h }}" data-w="{{ ribbon.w }}" data-hs="{{ ribbon.hs|join(',') }}" data-counts="{{ ribbon.counts|map('int')|join(',') }}"></g>
-      </svg>
-      <div class="fcols">
-        {% for lb, ds in labels %}{% set n = steps_n[loop.index0] %}
-        <a class="fcol {{ 'stop' if ns.stop == loop.index }} {{ 'after' if ns.stop and loop.index > ns.stop }}" href="{{ link('/karthik/desk', w=w) }}">
-          <div class="fn" data-count="{{ n or 0 }}">{{ '{:,}'.format(n or 0) }}</div><div class="fl">{{ lb }}</div><div class="fd">{{ ds }}</div></a>
-        {% endfor %}
-      </div>
-      {% if ns.stop %}<div class="stopnote">Ideas stopped at step {{ ns.stop }}. {% if ns.stop == 3 %}Nothing reached the score of {{ c.min_score }} the committee asks for, so no money was used.{% elif ns.stop == 4 %}The devil's advocate argued every candidate down.{% else %}Open Trade ideas to see why.{% endif %}</div>{% endif %}
+  {% if trail_t %}{% from "_trail.html" import trail_list %}
+  <section class="latest" aria-labelledby="trail-h">
+    <div class="lt-head">
+      <div><span class="tl-k" id="trail-h">Latest {{ 'trade' if trail_t.entry_filled_at else 'idea' }}</span>
+        <h2><span class="mono">{{ trail_t.ticker }}</span> <span class="lt-co">{{ trail_t.headline|truncate(90) }}</span></h2></div>
+      <a href="{{ link('/karthik/idea/' ~ trail_t.id) }}">Memo →</a>
     </div>
+    <ol class="chain" aria-label="Who decided each step">{% for s in trail %}<li class="{{ s.state }}" title="{{ s.label }}{{ ': ' ~ s.detail if s.detail }}"><em>{{ s.tag }}</em>{{ s.short }}</li>{% endfor %}</ol>
+    <details class="lt-more"><summary>Every step, with times</summary>{{ trail_list(trail, trail_t) }}</details>
   </section>
+  {% endif %}
 
-  <section class="sec duo">
-    <div class="theme">
-      <div class="tl">This week's theme</div>
-      {% if theme %}
-        <h3>{{ theme.theme }}</h3>
-        <p>{{ theme.rationale }}</p>
-        <p style="margin-bottom:12px;color:var(--on-navy)">These stocks need the normal score of {{ c.min_score }} this week; any other stock needs {{ [c.min_score + 10, 100]|min }}. Tap one to see why it is on the list.</p>
-        <div class="chips">{% for tk in theme.watchlist %}<button type="button" class="chip" aria-pressed="false" data-why="{{ (theme.why or {}).get(tk) or 'No reason recorded.' }}">{{ tk }}</button>{% endfor %}</div>
-        <div class="why" id="why" aria-live="polite">Tap a stock above.</div>
-      {% else %}
-        <h3>Not picked yet</h3>
-        <p>On its first run each week the AI reads the week's news and picks one story plus the stocks it affects. Until then, every stock needs the higher score of {{ [c.min_score + 10, 100]|min }}.</p>
-      {% endif %}
-    </div>
-    <div class="book">
-      {% if g.open %}
-        <h3>Stocks we own</h3>
-        <p class="sp">Each one is sold automatically within three trading days, or earlier at its stop or target.</p>
-        {% set pcts = g.open|map(attribute='unrealized_pct')|select|map('abs')|list %}{% set mx = [pcts|max if pcts else 1, 1]|max %}
-        <ul class="calls">{% for t in g.open %}{% set u = t.unrealized_pct or 0 %}<li>
-          <a class="t" href="{{ link('/karthik/idea/' ~ t.id) }}">{{ t.ticker }}</a>
-          <span><span class="sc {{ 'up' if u >= 0 else 'down' }}">{{ t.unrealized_pl|spnl }}</span> <span class="sc"><small>{{ t.unrealized_pct|pct }}</small></span>
-            <span class="meter"><b class="{{ 'upb' if u >= 0 else 'downb' }}" style="width:{{ (u|abs / mx * 100)|round(1) }}%"></b></span></span>
-          <span class="rs"><b>{{ '%.1f'|format(t.weight_pct or 0) }}% of the portfolio</b>Sold by {{ t.exit_deadline }}</span></li>{% endfor %}</ul>
-      {% else %}
-        <h3>Closest calls</h3>
-        <p class="sp">The ideas that came nearest to being bought. The blue mark is the score needed ({{ c.min_score }}).</p>
-        {% set scored = g.rejected|selectattr('score_total')|sort(attribute='score_total', reverse=True)|list %}{% set calls = (scored or g.rejected|list)[:5] %}
-        {% if calls %}<ul class="calls">{% for t in calls %}<li>
-          <a class="t" href="{{ link('/karthik/idea/' ~ t.id) }}">{{ t.ticker }}</a>
-          <span><span class="sc">{{ t.score_total or '–' }}<small> / 100</small></span><span class="meter"><b style="width:{{ t.score_total or 0 }}%"></b><u style="left:{{ c.min_score }}%"></u></span></span>
-          <span class="rs"><b>{{ stage_names.get(t.stage, 'Stopped') }}</b>{{ t.reject_reason|truncate(70) }}</span></li>{% endfor %}</ul>
-        {% else %}<p class="sp">No ideas yet in this period.</p>{% endif %}
-      {% endif %}
-    </div>
-  </section>
-
-  <section class="sec" aria-labelledby="lim-h">
-    <div class="sh"><h2 id="lim-h">Safety limits</h2><a href="{{ link('/karthik/risk') }}">See every rule</a></div>
-    <p class="sp">Set by the investment committee and checked by code before every order. The AI cannot change them.</p>
-    {% set rows = r.rows %}{% set cap = 100 - c.min_cash_pct %}
-    {% set gauges = [
-      ('Money invested', (100 - a.cash_pct) / cap * 100, '%.0f%%'|format(100 - a.cash_pct), 'at most ' ~ cap|round|int ~ '%', rows[2].state),
-      ('Biggest single stock', r.largest[1] / c.max_position_pct * 100, '%.1f%%'|format(r.largest[1]), 'at most ' ~ c.max_position_pct|round|int ~ '%', rows[0].state),
-      ("Today's loss", ([-r.day_pct, 0]|max) / c.daily_loss_halt_pct * 100, '%.2f%%'|format(([-r.day_pct, 0]|max)|abs), 'trading stops at ' ~ c.daily_loss_halt_pct ~ '%', rows[7].state),
-      ('Total loss', ([-r.total_pct, 0]|max) / c.total_loss_flatten_pct * 100, '%.2f%%'|format(([-r.total_pct, 0]|max)|abs), 'everything sold at ' ~ c.total_loss_flatten_pct ~ '%', rows[8].state)] %}
-    <div class="lims">
-      {% for lb, used, val, lim, st in gauges %}{% set u = [[used, 0]|max, 100]|min %}
-      <div class="gauge">
-        <svg viewBox="0 0 120 68" aria-hidden="true">
-          <path d="M10,62 A50,50 0 0 1 110,62" fill="none" style="stroke:var(--soft)" stroke-width="11" stroke-linecap="round"/>
-          {% if u > 0 %}<path d="M10,62 A50,50 0 0 1 110,62" fill="none" stroke="{{ '#0E8A52' if st == 'ok' else ('#A86A12' if st == 'warn' else '#C4382E') }}" stroke-width="11" stroke-linecap="round" stroke-dasharray="{{ (u / 100 * 157.1)|round(1) }} 160"/>{% endif %}
-        </svg>
-        <div class="gv">{{ val }}</div><div class="gl">{{ lb }}</div><div class="gs">{{ lim }}</div>
-      </div>{% endfor %}
-    </div>
-    <p class="limnote">Each dial shows how much of the limit is used. A short arc means lots of room.</p>
-  </section>
-
-  <details class="gl">
-    <summary>What do these words mean?</summary>
-    <dl>
-      <dt>Paper trading</dt><dd>Real market prices, pretend money. Nothing real is at risk.</dd>
-      <dt>S&amp;P 500</dt><dd>The 500 biggest US companies. Beating it is the goal.</dd>
-      <dt>Points</dt><dd>Our return minus the S&amp;P 500's return. +1.00 points means we did 1% better than the market.</dd>
-      <dt>Weekly theme</dt><dd>One news story the AI expects to move stocks this week, and the stocks it affects. Those need the normal score to be bought; any other stock needs 10 points more.</dd>
-      <dt>Score</dt><dd>The AI's rating of a news story out of 100: how big, how surprising, how trustworthy. {{ c.min_score }} or more is needed to buy.</dd>
-      <dt>Devil's advocate</dt><dd>A second AI that argues against every trade. If its case is stronger, or it is unsure, we do not buy.</dd>
-      <dt>Source trust</dt><dd>How often each news source led to good trades. It sets how much we buy and changes as trades close.</dd>
-      <dt>Changing the rules</dt><dd>Email the system from the approved address, for example "keep 30% in cash". <a href="{{ link('/karthik/committee') }}">See how emails work</a>.</dd>
-    </dl>
-  </details>
-  <footer>Updated {{ now_txt }}. Refreshes every 2 minutes. Prices and orders come from the Alpaca paper account.</footer>
+  <nav class="more" aria-label="More">
+    <a href="{{ link('/karthik/desk', w='pilot') }}">All ideas</a><a href="{{ link('/karthik/performance') }}">Results</a><a href="{{ link('/karthik/risk') }}">Safety rules</a><a href="{{ link('/karthik/intel') }}">News</a><a href="{{ link('/karthik/system') }}">System</a>
+  </nav>
+  <footer>Updated {{ now_txt }} · paper account, real prices</footer>
 </main>
 {% include "_ov_js.html" %}
 </body>

@@ -25,17 +25,13 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')document.que
 (function(){
   var PAGES=[
     {path:'/karthik',name:'Overview',steps:[
-      ['.headline','Start here','This sentence tells you how we are doing right now, in plain words. It changes as trades happen.'],
-      ['.score','Us versus the market','The big yellow number is how far ahead of the S&P 500 we are, in percentage points. Below it are both returns, the portfolio value and the cash share.'],
-      ['.voyage','The whole pilot on one line','Each column is one trading day. The yellow line is our portfolio and the dashed line is the S&P 500. Every pin is a real buy or sell. Point at a pin for details.'],
-      ['.flow','How a trade happens','Every news story must pass five steps before money is used. The band narrows as ideas drop out. Click a step to see the ideas behind it.'],
-      ['.theme','This week\'s theme','Each week the AI picks one big story and the stocks it affects. These stocks need the normal score; any other stock needs 10 points more. Tap a stock to see why it is on the list.'],
-      ['.book','What we own','The stocks we hold and their profit or loss. If we hold none, you see the ideas that came closest, and what stopped them.'],
-      ['.lims','Safety limits','Rules set by the investment committee and checked by code before every order. A short arc means lots of room.'],
-      ['details.gl','Words you might not know','Open this for short explanations of every term on the page.'],
-      ['.menu','Explore the rest','Use this menu to go deeper. Next, the tour shows you the trade ideas page.']]},
+      ['.headline','Start here','How we are doing against the market, in one sentence.'],
+      ['.voyage','The whole pilot','One column per trading day. The green line is our portfolio, the dashed line the S&P 500. Each pin is a real buy or sell.'],
+      ['.tiles','Right now','What we hold, what happened today, and whether anything needs you. Click any tile to go deeper.'],
+      ['.latest','The latest trade, traced','Each tag is one step and who decided it: the news source, the AI, plain code or the broker. Open it to see every step with times.'],
+      ['.menu','Explore the rest','Trades, Rules, Evidence and System hold the detail. Next, the tour shows you the trade ideas.']]},
     {path:'/karthik/desk',name:'Trade ideas',steps:[
-      ['.fun','From news to order','How many news items reached each stage. Blue bars are AI steps, green bars are checks done by code.'],
+      ['.fun','From news to order','How many news items reached each stage. Each bar is one stage, from news to order.'],
       ['.filters','Find any idea','Search by ticker or filter by decision, stage or score.'],
       ['.ideas','Every idea, bought or not','Each card is one idea. Rejected ideas show exactly which rule stopped them. Click a card to read the full research memo.']]},
     {path:'/karthik/portfolio',name:'Holdings',steps:[
@@ -44,7 +40,7 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')document.que
       ['table.t','Every position','Entry price, current value, and the automatic stop-loss and take-profit orders already placed with the broker.']]},
     {path:'/karthik/performance',name:'Results',steps:[
       ['.strip','Is it working?','Our return against the S&P 500, wins and losses, and how long trades are held.'],
-      ['.chart','Over time','The blue line is our portfolio. The dashed line is the S&P 500 started from the same value.']]},
+      ['.chart','Over time','Our portfolio against the S&P 500, started from the same value.']]},
     {path:'/karthik/risk',name:'Rules',steps:[
       ['.rules','Rules in force','Every committee limit, the live measurement, and whether it is within the limit.'],
       ['.sim','Try a what-if','Move the sliders to see how different rules would have changed results. This never changes the live rules.']]},
@@ -55,7 +51,7 @@ document.addEventListener('keydown',function(e){if(e.key==='Escape')document.que
     {path:'/owner',name:'Owner summary',solo:true,steps:[
       ['.headline','Portfolio value','What the practice portfolio is worth right now, and how much it has made or lost since the start.'],
       ['.score','Against the market','How far ahead of the S&P 500 we are, in percentage points. Beating the market is the goal.'],
-      ['.daybars','How each day went','One column per trading day. The yellow bar is how our portfolio did that day and the blue bar is the market. Underneath, whether we beat it.'],
+      ['.daybars','How each day went','One column per trading day. Our portfolio's day against the market's, and whether we beat it.'],
       ['.glance','The four things that matter','Trades completed, how many beat the market, the worst dip, and whether any rule was broken.'],
       ['.ask','Your question, answered','Why the system spreads its bets instead of putting everything into one hot stock.'],
       ['.tabs','Switch views','Use these tabs to open the main dashboard with every trade, or the family view.']]},

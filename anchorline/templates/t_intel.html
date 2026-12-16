@@ -5,7 +5,7 @@
 {% set groups = {'triaged_out':'screened','prefiltered_out':'screened','duplicate':'screened','candidate':'screened|relevant','claimed':'screened|relevant','analysed':'screened|relevant','error':'screened'} %}
 <div class="ph1">
   <div><div class="eyebrow">News and company filings</div><h1>Everything the system read</h1>
-    <div class="sub">Everything the system monitors: Alpaca/Benzinga news and SEC 8-K filings, with what the triage made of each item.</div></div>
+    <div class="sub">News and SEC filings read, and what the AI made of them.</div></div>
   <div class="seg">{% for k, lab in [('24h','24H'),('72h','72H'),('7d','7D'),('pilot','PILOT')] %}<a href="{{ link('/karthik/intel', w=k) }}" class="{{ 'on' if w == k }}">{{ lab }}</a>{% endfor %}</div>
 </div>
 {% set by_src = {} %}{% set by_ev = {} %}{% set by_st = {} %}

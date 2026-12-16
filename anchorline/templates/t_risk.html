@@ -4,8 +4,15 @@
 {% set a = g.account %}{% set p = g.pilot %}{% set c = g.cond %}
 <div class="ph1">
   <div><div class="eyebrow">Rules version {{ g.cond_version }}</div><h1>Safety rules</h1>
-    <div class="sub">The committee's control framework as code enforces it. Configured limits, live measurements and actual triggered events are shown separately.</div></div>
+    <div class="sub">Limits set by the committee, enforced by code.</div></div>
   <div style="display:flex;gap:8px"><span class="chip {{ 'ok' if risk.kill == 'armed' else 'bad' }}" style="padding:4px 10px">KILL SWITCH · {{ risk.kill|upper }}</span><span class="chip {{ 'ok' if p.breaches == 0 else 'bad' }}" style="padding:4px 10px">{{ p.breaches }} BREACHES SINCE START</span></div>
+</div>
+
+<div class="panel" style="margin-bottom:14px">
+  <div class="hd"><h3>This week's theme</h3><div class="meta">listed stocks need {{ c.min_score }}; others {{ [c.min_score + 10, 100]|min }}</div></div>
+  <div class="bd">{% if theme %}<b>{{ theme.theme }}</b> <span class="ink2">{{ theme.rationale }}</span>
+    <ul class="kv" style="list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px">{% for tk in theme.watchlist %}<li><span class="mono"><b>{{ tk }}</b></span> <span class="ink2">{{ (theme.why or {}).get(tk) or '' }}</span></li>{% endfor %}</ul>
+  {% else %}<span class="ink2">Not picked yet this week. Until then every stock needs {{ [c.min_score + 10, 100]|min }}.</span>{% endif %}</div>
 </div>
 
 <div class="panel" style="margin-bottom:14px">

@@ -157,8 +157,9 @@ def test_command_page_shows_weekly_theme_and_reasons(client):
     r = client.get("/karthik")
     assert r.status_code == 200, r.text[:300]  # an unscored rejection must not break sorting
     html = r.text
-    assert "Jet fuel squeezes airlines" in html and "Fuel is a big share of Delta" in html
-    assert "Beat the devil" in html and "How a trade happens" in html
+    assert "Latest idea" in html or "Latest trade" in html
+    rules = client.get("/karthik/risk").text  # the theme lives with the rules it changes
+    assert "Jet fuel squeezes airlines" in rules and "Fuel is a big share of Delta" in rules
 
 
 
