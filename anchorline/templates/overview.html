@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#07110D">
 <meta charset="utf-8">
@@ -146,7 +146,7 @@
       {% for lb, used, val, lim, st in gauges %}{% set u = [[used, 0]|max, 100]|min %}
       <div class="gauge">
         <svg viewBox="0 0 120 68" aria-hidden="true">
-          <path d="M10,62 A50,50 0 0 1 110,62" fill="none" stroke="#ECE9E0" stroke-width="11" stroke-linecap="round"/>
+          <path d="M10,62 A50,50 0 0 1 110,62" fill="none" style="stroke:var(--soft)" stroke-width="11" stroke-linecap="round"/>
           {% if u > 0 %}<path d="M10,62 A50,50 0 0 1 110,62" fill="none" stroke="{{ '#0E8A52' if st == 'ok' else ('#A86A12' if st == 'warn' else '#C4382E') }}" stroke-width="11" stroke-linecap="round" stroke-dasharray="{{ (u / 100 * 157.1)|round(1) }} 160"/>{% endif %}
         </svg>
         <div class="gv">{{ val }}</div><div class="gl">{{ lb }}</div><div class="gs">{{ lim }}</div>

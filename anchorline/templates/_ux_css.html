@@ -84,7 +84,7 @@ td.empty{border:0;background:none}
 .thm:hover{color:#fff;border-color:rgba(255,255,255,.4)}
 .thm svg{width:16px;height:16px}
 html[data-theme=dark]{color-scheme:dark;
-  --bg:#0B1410;--paper:#0B1410;--bg2:#101C16;--panel:#101C16;--card:#101C16;--soft:#15241C;--line:#22342A;--line2:#1A2A21;
+  --bg:#07110D;--paper:#07110D;--bg2:#0D1913;--panel:#0D1913;--card:#0D1913;--soft:#13221A;--line:#1E2F26;--line2:#17261E;
   --ink:#E6EEE9;--ink2:#A9B8AF;--mute:#7C8C83;
   --gold-a:#12301F;--green-a:#12301F;--up-soft:#12301F;--blue-soft:#12301F;--cyan-a:#15241C;--red-a:#3A1A17;--down-soft:#3A1A17;--amber-a:#33260F;--amber-soft:#33260F;
   --green:#4FE39A;--gold:#4FE39A;--blue:#4FE39A;--up:#4FE39A;--red:#FF8E7E;--down:#FF8E7E;--amber:#F0B860}
@@ -96,7 +96,11 @@ html[data-theme=dark] .trail .tag.AI{background:#10291C;border-color:#1F5236;col
 html[data-theme=dark] .trail .tag.CODE{background:#18221D;border-color:#2E3B34;color:#B9C7BF}
 html[data-theme=dark] .trail .tag.BROKER{background:#2D2010;border-color:#4E3818;color:#F0B860}
 html[data-theme=dark] .empty{background:none}
-html[data-theme=dark] .ph1{border-bottom:1px solid var(--line)}
+html[data-theme=dark] .notice{color:#F0C77A}
+html[data-theme=dark] .ph1{border-bottom:0}
+/* one continuous dark surface: hero bands sit on the page colour instead of forming a separate block */
+html[data-theme=dark] .band,html[data-theme=dark] .ph1,html[data-theme=dark] .hero,html[data-theme=dark] .front{background:var(--bg)!important;background-image:radial-gradient(900px 420px at 85% -10%,rgba(43,217,130,.07),transparent 60%)!important}
+html[data-theme=dark] .sec,html[data-theme=dark] main{background:transparent}
 
 /* phones */
 @media (max-width:640px){
@@ -108,8 +112,8 @@ html[data-theme=dark] .ph1{border-bottom:1px solid var(--line)}
 </style>
 <script>
 /* light/dark: remembered per browser when storage works; storage can throw, so every access is guarded */
-(function(){try{var t=localStorage.getItem('al-theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}})();
-function alTheme(){var h=document.documentElement,n=h.getAttribute('data-theme')==='dark'?'light':'dark';h.setAttribute('data-theme',n);try{localStorage.setItem('al-theme',n);}catch(e){}}
+(function(){try{var t=localStorage.getItem('al-theme2');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}})();
+function alTheme(){var h=document.documentElement,n=h.getAttribute('data-theme')==='dark'?'light':'dark';h.setAttribute('data-theme',n);try{localStorage.setItem('al-theme2',n);}catch(e){}}
 document.addEventListener('DOMContentLoaded',function(){
   function dur(ms){var s=Math.max(0,Math.round(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?(h+'h '+m+'m'):(m+'m '+('0'+s%60).slice(-2)+'s');}
   var nx=document.getElementById('nx'),nxt=document.getElementById('nx-t'),nxc=document.getElementById('nx-c');

@@ -34,11 +34,11 @@
     <article class="memo">
       <div class="mh"><span>Research memo</span><span>{{ t.id }}</span></div>
       <h2>{{ t.ticker }}{% if t.company %} · {{ t.company }}{% endif %}</h2>
-      <div style="font:13px var(--sans);color:#5F6862">{{ (t.event_type or 'event')|replace('_',' ')|capitalize }} · {{ t.source_name }} · published {{ t.published_txt }}{% if t.conditions_version %} · conditions v{{ t.conditions_version }}{% endif %}</div>
+      <div style="font:13px var(--sans);color:var(--mute)">{{ (t.event_type or 'event')|replace('_',' ')|capitalize }} · {{ t.source_name }} · published {{ t.published_txt }}{% if t.conditions_version %} · conditions v{{ t.conditions_version }}{% endif %}</div>
 
       <h4>1 · What happened?</h4>
       <p>{{ t.headline }}</p>
-      {% if t.quote %}<blockquote>“{{ t.quote }}”</blockquote><div style="font:12px var(--sans);color:#5F6862">Verbatim quote{% if t.stage != 'verify' and t.thesis %}, <b style="color:#1E7A55">verified</b> against the article text{% endif %} · <a href="{{ t.source_url }}" target="_blank" rel="noopener">original source ↗</a>{% if t.archive_url %} · <a href="{{ t.archive_url }}" target="_blank" rel="noopener">permanent copy ↗</a>{% endif %}</div>
+      {% if t.quote %}<blockquote>“{{ t.quote }}”</blockquote><div style="font:12px var(--sans);color:var(--mute)">Verbatim quote{% if t.stage != 'verify' and t.thesis %}, <b style="color:var(--green)">verified</b> against the article text{% endif %} · <a href="{{ t.source_url }}" target="_blank" rel="noopener">original source ↗</a>{% if t.archive_url %} · <a href="{{ t.archive_url }}" target="_blank" rel="noopener">permanent copy ↗</a>{% endif %}</div>
       {% else %}<p style="font:13px var(--sans)"><a href="{{ t.source_url }}" target="_blank" rel="noopener">Original source ↗</a>{% if t.archive_url %} · <a href="{{ t.archive_url }}" target="_blank" rel="noopener">Permanent copy ↗</a>{% endif %}</p>{% endif %}
 
       {% if t.thesis or sc %}
@@ -50,7 +50,7 @@
 
       <h4>4 · What evidence supports the thesis?</h4>
       {% if sc %}<p>{{ sc.surprise_why }} {{ sc.price_volume_why }} Source: {{ sc.source_quality_why }}</p>{% else %}<p>—</p>{% endif %}
-      {% if t.ref_price %}<p style="font:13px var(--sans);color:#5F6862">Reference price {{ t.ref_price|money }}{% if t.move_pct is not none %} · move since prior close {{ '%+.1f'|format(t.move_pct) }}%{% endif %}{% if t.avg_dollar_volume %} · avg ${{ '%.0f'|format(t.avg_dollar_volume/1e6) }}M traded per day{% endif %}</p>{% endif %}
+      {% if t.ref_price %}<p style="font:13px var(--sans);color:var(--mute)">Reference price {{ t.ref_price|money }}{% if t.move_pct is not none %} · move since prior close {{ '%+.1f'|format(t.move_pct) }}%{% endif %}{% if t.avg_dollar_volume %} · avg ${{ '%.0f'|format(t.avg_dollar_volume/1e6) }}M traded per day{% endif %}</p>{% endif %}
 
       <h4>5 · What are the potential risks?</h4>
       <p>{{ sc.risk_penalty_why if sc else '—' }}</p>
@@ -59,20 +59,20 @@
       {% if sc %}<table>
         {% for k, mx, lb in [('materiality',25,'Materiality'),('surprise',20,'Surprise'),('source_quality',15,'Source quality'),('mechanism',15,'Investment mechanism'),('price_volume',15,'Price & volume')] %}
         <tr><td style="width:170px"><b>{{ lb }}</b></td><td>{{ sc[k ~ '_why'] }}</td><td class="sc">{{ sc[k] }} / {{ mx }}</td></tr>{% endfor %}
-        <tr><td><b>Risk penalty</b></td><td>{{ sc.risk_penalty_why }}</td><td class="sc" style="color:#B23B3B">{{ sc.risk_penalty }}</td></tr>
+        <tr><td><b>Risk penalty</b></td><td>{{ sc.risk_penalty_why }}</td><td class="sc" style="color:var(--red)">{{ sc.risk_penalty }}</td></tr>
         <tr><td colspan="2" style="text-align:right"><b>Total</b></td><td class="sc" style="font-size:16px">{{ t.score_total }} / 100</td></tr>
       </table>{% else %}<p>No score: {{ 'the idea was stopped at ' ~ t.stage ~ ' before scoring.' if t.stage else 'not scored yet.' }}</p>{% endif %}
 
       {% else %}
       <h4>2–6 · Thesis and score</h4>
-      <p style="font:14px var(--sans);color:#5F6862">Not reached. The idea was stopped by a deterministic check before the AI was asked to write a thesis or score it, so no AI money was spent on it.</p>
+      <p style="font:14px var(--sans);color:var(--mute)">Not reached. The idea was stopped by a deterministic check before the AI was asked to write a thesis or score it, so no AI money was spent on it.</p>
       {% endif %}
       <h4>7 · Why was it accepted or rejected?</h4>
       <div class="verdict">
-        {% if lab == 'Rejected' %}<b style="color:#B23B3B">Rejected at {{ t.stage or t.status }}.</b> {{ t.reject_reason }}
-        {% elif t.entry_filled_at %}<b style="color:#1E7A55">Accepted and executed.</b> {{ t.reason_text or '' }}
+        {% if lab == 'Rejected' %}<b style="color:var(--red)">Rejected at {{ t.stage or t.status }}.</b> {{ t.reject_reason }}
+        {% elif t.entry_filled_at %}<b style="color:var(--green)">Accepted and executed.</b> {{ t.reason_text or '' }}
         {% else %}<b>{{ lab }}.</b> {{ t.reason_text or '' }}{% endif %}
-        <div style="margin-top:6px;color:#5F6862;font-size:12.5px">Decision rule: score must be at least {{ c.min_score }}; position size is then set by code (4/6/8% by score × source trust), never by the AI.</div>
+        <div style="margin-top:6px;color:var(--mute);font-size:12.5px">Decision rule: score must be at least {{ c.min_score }}; position size is then set by code (4/6/8% by score × source trust), never by the AI.</div>
       </div>
       {% if t.exit_reason %}<h4>Exit rationale</h4><p>Sold by the {{ 'broker bracket' if t.exit_reason in ('stop_loss','take_profit') else 'fast job' }}: <b>{{ t.exit_reason|replace('_',' ') }}</b> at {{ t.exit_fill_px|money }} on {{ t.exit_at_txt }}.</p>{% endif %}
     </article>
