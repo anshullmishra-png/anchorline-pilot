@@ -298,3 +298,18 @@ def test_home_survives_an_open_trade_without_a_fill_time(client):
                                   exit_filled_at=iso(now_utc()), exit_fill_px=10.1, exit_reason="take_profit", ret_pct=1.0))
     r = client.get("/karthik")
     assert r.status_code == 200 and "NOF" in r.text and "FIL" in r.text
+
+
+NAV = {"Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document"}
+
+
+def test_a_browser_opening_home_gets_the_loading_screen_first(client):
+    r = client.get("/", headers=NAV)
+    assert r.status_code == 200 and 'id="al-loader"' in r.text and "X-Al-Full" in r.text
+    assert "Three views, one system" not in r.text and r.headers["cache-control"] == "no-store"
+
+
+def test_the_loading_screen_fetch_and_scripts_get_the_full_home_page(client):
+    for headers, path in ((dict(NAV, **{"X-Al-Full": "1"}), "/"), ({}, "/"), (NAV, "/?full=1")):
+        r = client.get(path, headers=headers)
+        assert r.status_code == 200 and "Three views, one system" in r.text and 'id="al-loader"' not in r.text
