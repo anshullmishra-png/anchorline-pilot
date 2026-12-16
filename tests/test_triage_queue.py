@@ -120,3 +120,19 @@ def test_analyse_tick_screens_news_when_no_idea_is_waiting(monkeypatch):
     seen.clear()
     jobs.analyse_tick()
     assert seen == ["analyse"]
+
+
+def test_disallowed_sources_are_skipped_before_any_ai_call(monkeypatch):
+    from anchorline import conditions as cmod, db, judge, llm
+    from anchorline.settings import reload
+    reload()
+    db.use_engine("sqlite:///:memory:")
+    v, c = cmod.current()
+    cmod.save(c.model_copy(update={"allowed_sources": ["SEC 8-K"]}), None, "only filings", {})
+    db.try_insert(db.news_items, {"id": "n1", "source": "alpaca_news", "source_name": "fiscal.ai", "headline": "h",
+                                  "url": "u", "symbols": "[\"ACME\"]", "published_at": "2026-12-16T00:00:00Z",
+                                  "status": "pending_triage", "content_hash": "c", "attempts": 0})
+    monkeypatch.setattr(llm, "call_json", lambda *a, **k: (_ for _ in ()).throw(AssertionError("AI called")))
+    import time
+    assert judge._triage_batch(time.time() + 60) == 0
+    assert db.one(db.news_items.select())["status"] == "prefiltered_out"

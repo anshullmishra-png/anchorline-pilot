@@ -115,8 +115,14 @@ def pace_lines(p: dict, final: bool = False) -> list[str]:
     if still == 0:
         L.append("  On pace: the open positions are enough to reach the target.")
     else:
-        L.append(f"  Need about {per_day} new trade{'s' if per_day != 1 else ''} a day to reach {target}. "
-                 "The quality bar stays where it is unless you change it by email.")
+        cap = p.get("max_per_day")
+        if cap and per_day > cap:
+            L.append(f"  Reaching {target} would need about {per_day} new trades a day, more than the {cap}-a-day "
+                     "limit in force allows. The target can't be met unless that limit is raised by email; "
+                     "the system will not break the limit to chase the number.")
+        else:
+            L.append(f"  Need about {per_day} new trade{'s' if per_day != 1 else ''} a day to reach {target}. "
+                     "The quality bar stays where it is unless you change it by email.")
         if total_rej:
             L.append(f"  Why fewer trades so far ({total_rej} events passed on):")
             L += why[:4]
@@ -194,7 +200,7 @@ def gather(since_hours: float = 24.0, since_iso: str | None = None) -> dict:
     breaches = db.rows(select(db.events).where(db.events.c.level == "breach").order_by(db.events.c.at))
     pilot = {
         "start": s.pilot_start.isoformat(), "end": s.pilot_end.isoformat(), "start_equity": s.pilot_start_equity,
-        "completed": len(closed_all), "target": cond.target_trades, "open": len(open_), "pending": len(submitted),
+        "completed": len(closed_all), "target": cond.target_trades, "max_per_day": cond.max_new_trades_per_day, "open": len(open_), "pending": len(submitted),
         "hit_rate": (len(wins) / len(closed_all) * 100) if closed_all else None,
         "realized_pnl": sum(t.get("pnl_usd") or 0 for t in closed_all),
         "spy_ret_pct": spy_ret, "excess_ret_pct": (account["pilot_ret_pct"] - spy_ret) if spy_ret is not None else None,

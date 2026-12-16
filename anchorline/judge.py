@@ -63,6 +63,14 @@ def _triage_batch(deadline: float) -> int:
                       .order_by(db.news_items.c.published_at.desc()).limit(TRIAGE_BATCH))
     if not pending or time.time() > deadline:
         return -1
+    allowed = cmod.allowed_families(cmod.current()[1])
+    skip = [r for r in pending if cmod.source_family(r) not in allowed]
+    for r in skip:  # no AI call for news the rules in force would reject anyway
+        db.run(update(db.news_items).where(db.news_items.c.id == r["id"]).values(
+            status="prefiltered_out", status_reason=f"source family {cmod.source_family(r)} not in the sources in force"))
+    pending = [r for r in pending if cmod.source_family(r) in allowed]
+    if not pending:
+        return 0
     lines = []
     for r in pending:
         lines.append(json.dumps({
@@ -128,9 +136,10 @@ def market_context(alp: Alpaca, ticker: str) -> dict:
 
 def company_checks(r: dict, ticker: str, ctx: dict, cond) -> tuple[str | None, dict]:
     """Hard rules checked by code from data. Returns (reason to reject or None, company facts)."""
-    allowed = {s.lower() for s in cond.allowed_sources}
-    if (r.get("source_name") or "").lower() not in allowed:
-        return f"source {r.get('source_name')} is not on the list of sources in force ({cond.allowed_sources})", {}
+    fam = cmod.source_family(r)
+    if fam not in cmod.allowed_families(cond):
+        return (f"source {r.get('source_name')} ({fam}) is not on the list of sources in force "
+                f"({sorted(cmod.allowed_families(cond))})"), {}
     if companyinfo.looks_like_fund(ctx.get("name") or ""):
         return f"{ticker} is a fund or ETF ({ctx.get('name')}), not a company", {}
     facts = companyinfo.profile(ticker)
@@ -192,7 +201,7 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
                 ref_price=ctx["price"], avg_dollar_volume=ctx["avg_dollar_volume"])
         return "rejected"
     if not (cond.min_move_pct <= ctx["move_pct"] <= cond.max_move_pct):
-        _reject(tid, r, ticker, "precheck", f"move since prior close {ctx['move_pct']:+.1f}% outside "
+        _reject(tid, r, ticker, "precheck", f"move since prior close {ctx['move_pct']:+.2f}% outside "
                 f"[{cond.min_move_pct}, {cond.max_move_pct}] (priced in or market disagrees)",
                 ref_price=ctx["price"], move_pct=ctx["move_pct"], avg_dollar_volume=ctx["avg_dollar_volume"])
         return "rejected"

@@ -30,11 +30,22 @@ EVENT_TYPES = [
     "major_product_launch",
 ]
 # News sources the system follows. Karthik can narrow this by email ("only SEC filings").
-SOURCES = ["SEC 8-K", "benzinga"]
+# Two families: regulator filings, and news wires (every provider in Alpaca's feed: benzinga, fiscal.ai, ...).
+SOURCES = ["SEC 8-K", "news wires"]
 SOURCE_ALIASES = {"sec": "SEC 8-K", "sec 8-k": "SEC 8-K", "sec filings": "SEC 8-K", "8-k": "SEC 8-K",
                   "edgar": "SEC 8-K", "filings": "SEC 8-K", "regulator filings": "SEC 8-K",
-                  "benzinga": "benzinga", "news": "benzinga", "news wires": "benzinga", "alpaca news": "benzinga",
-                  "press releases": "benzinga"}
+                  "news wires": "news wires", "news": "news wires", "benzinga": "news wires",
+                  "fiscal.ai": "news wires", "alpaca news": "news wires", "press releases": "news wires",
+                  "news articles": "news wires", "wires": "news wires"}
+
+
+def source_family(item: dict) -> str:
+    return "SEC 8-K" if item.get("source") == "edgar" else "news wires"
+
+
+def allowed_families(cond) -> set[str]:
+    """Also reads rules saved before the family names existed (e.g. 'benzinga')."""
+    return {SOURCE_ALIASES.get(str(s).strip().lower(), str(s).strip()) for s in cond.allowed_sources}
 
 # Never traded, whatever the conditions say.
 FORBIDDEN_EVENT_TYPES = ["ma_target", "offering_dilution", "rumor", "negative", "macro", "none", "other"]
@@ -94,7 +105,7 @@ DESCRIPTIONS = {
     "min_market_cap_usd": "only buy companies whose market value is at least this many US dollars "
                           "(e.g. 10000000000 for $10 billion; 0 = no rule)",
     "allowed_sources": f"news sources the system may trade on, subset of {SOURCES} (SEC 8-K = regulator filings, "
-                       "benzinga = news wires)",
+                       "news wires = all news providers such as Benzinga and fiscal.ai)",
     "allowed_event_types": f"list drawn only from {EVENT_TYPES}",
     "entry_start_et": "earliest new entry time, HH:MM US Eastern (09:30-16:00)",
     "entry_cutoff_et": "latest new entry time, HH:MM US Eastern (09:30-16:00)",

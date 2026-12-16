@@ -301,3 +301,8 @@ def test_school_log_only_keeps_real_school_addresses(monkeypatch):
                                          3: ("squad_1@pg27.mesaschool.co", "already read")})
     out, _ = mailer.fetch_skipped_school(0)
     assert [e["from_addr"] for e in out] == ["grader@pg27.mesaschool.co"]
+
+
+def test_pace_never_asks_for_more_than_the_daily_limit():
+    text = "\n".join(pace_lines(_p(completed=0, open=0, sessions_left=1, max_per_day=8)))
+    assert "more than the 8-a-day limit" in text and "Need about" not in text

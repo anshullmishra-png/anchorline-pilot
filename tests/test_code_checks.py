@@ -76,16 +76,33 @@ def test_funds_are_never_bought(monkeypatch):
     assert not companyinfo.looks_like_fund("Northern Trust Corp")
 
 
-# ---- sources
+# ---- sources: two families (regulator filings, news wires); every Alpaca provider is a news wire
+SEC = {"source": "edgar", "source_name": "SEC 8-K"}
+FISCAL = {"source": "alpaca_news", "source_name": "fiscal.ai"}
+BENZ = {"source": "alpaca_news", "source_name": "benzinga"}
+
+
 def test_sources_rule(monkeypatch):
     _facts(monkeypatch)
     new, _, _ = apply_diff(Conditions(), {"allowed_sources": ["SEC filings"]}, DOM)
     assert new.allowed_sources == ["SEC 8-K"]
-    why, _ = judge.company_checks({"source_name": "benzinga"}, "ACME", CTX, new)
+    why, _ = judge.company_checks(BENZ, "ACME", CTX, new)
     assert "not on the list of sources" in why
-    assert judge.company_checks({"source_name": "SEC 8-K"}, "ACME", CTX, new)[0] is None
+    assert judge.company_checks(SEC, "ACME", CTX, new)[0] is None
     _, _, declined = apply_diff(Conditions(), {"allowed_sources": ["twitter"]}, DOM)
     assert "allowed_sources" in declined
+
+
+def test_every_news_provider_is_allowed_by_default(monkeypatch):
+    _facts(monkeypatch)
+    for item in (FISCAL, BENZ, SEC):
+        assert judge.company_checks(item, "ACME", CTX, Conditions())[0] is None
+
+
+def test_rules_saved_with_old_source_names_still_work(monkeypatch):
+    _facts(monkeypatch)
+    old = Conditions(allowed_sources=["SEC 8-K", "benzinga"])   # as saved before the families existed
+    assert judge.company_checks(FISCAL, "ACME", CTX, old)[0] is None
 
 
 def test_new_rules_count_as_safer_for_unsigned_emails():
