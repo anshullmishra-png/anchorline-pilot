@@ -124,11 +124,15 @@ def decide_route(out: EmailOut, has_pending: bool) -> str:
     if out.confirms_pending and role == "karthik" and has_pending:
         return "apply_pending"
     if intent == "CONDITION_CHANGE":
-        if role == "karthik" and not out.forwarded:
+        if out.forwarded:
+            return "ask_who"  # relays someone else's request: hold it and ask the investment head
+        if role == "karthik":
             return "apply"
         if role in ("anand", "family"):
             return "decline_not_karthik"
-        return "ask_who"  # unsigned, unclear, or forwarded: hold it and ask
+        # Unsigned: the brief says changes come from this address, and only mail that passed the sender checks
+        # (DKIM/SPF/DMARC) gets here, so it is the investment head. Applied within the hard limits; reply says so.
+        return "apply_unsigned"
     if intent == "QUESTION":
         if role == "family":
             if not out.family_id:
@@ -147,6 +151,8 @@ def _apply_change(e: dict, out: EmailOut, s, action: dict, diff: dict | None = N
     version, cond = cmod.current()
     if diff is None:
         diff, _ = to_diff(out)
+    if str(diff.pop("undo_last_change", "")).lower() in ("true", "1"):
+        diff = {**cmod.undo_diff(cond), **diff}  # restore the previous version, then anything else asked for
     new, applied, declined = cmod.apply_diff(cond, diff, s.authorized_domain)
     note = (preface.split("\n")[0] + " " if preface else "") + out.interpretation
     new_version = cmod.save(new, e["id"], note, declined) if applied else version
@@ -238,6 +244,14 @@ def handle(e: dict) -> dict:
         _apply_change(e, out, s, action)
         if pending:
             db.kv_set(PENDING_KEY, None)  # a fresh signed instruction supersedes the held one
+    elif route == "apply_unsigned":
+        _apply_change(e, out, s, action, preface=(
+            "This email isn't signed, so it was treated as an instruction from the investment head (changes to the "
+            "pilot come from this address). If it wasn't from you, reply \"undo the last change\" and it will be "
+            "reversed."))
+        action["treated_as"] = "investment head (unsigned)"
+        _for_karthik(e, f"unsigned change applied as yours: {out.interpretation} (reply 'undo the last change' "
+                        "if it wasn't you)")
     elif route == "apply_pending":
         held = classify(pending["subject"], pending["body"])
         if held is None:

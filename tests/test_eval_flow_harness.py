@@ -26,7 +26,7 @@ def test_flow_harness_passes_and_fails_correctly(monkeypatch):
     from anchorline import inbox
     reload()
     monkeypatch.setattr(inbox, "classify", lambda *a, **k: _out("unknown", [("min_cash_pct", "30")]))
-    ok, notes = run_evals.flow_case(_case("F02"))           # unsigned safer change: applied at once
+    ok, notes = run_evals.flow_case(_case("F02"))           # unsigned change: treated as Karthik and applied
     assert ok, notes
     monkeypatch.setattr(inbox, "classify", lambda *a, **k: _out("family", [("min_cash_pct", "40")], fam="07"))
     ok, notes = run_evals.flow_case(_case("F04"))           # family change: declined
