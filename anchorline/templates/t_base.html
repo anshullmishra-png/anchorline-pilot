@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="en">
 <head>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#0B1F3A">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#07110D">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Anchorline Capital{% endblock %} · Anchorline Capital</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 {% include "_t_css.html" %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 </head>
@@ -17,7 +17,7 @@
 <div class="app" id="app">
 <header class="bar"><div class="wrap">
   <a class="logo" href="{{ link('/karthik') }}" aria-label="Anchorline overview">
-    <svg viewBox="0 0 26 26" fill="none" stroke="#FFC23D" stroke-width="2.2" stroke-linecap="round"><circle cx="13" cy="6" r="2.6"/><path d="M13 8.6V22M7 13h12M4.5 16.5c1.2 3.6 4.6 5.5 8.5 5.5s7.3-1.9 8.5-5.5"/></svg>
+    <svg viewBox="0 0 26 26" fill="none" stroke="#2BD982" stroke-width="2.2" stroke-linecap="round"><circle cx="13" cy="6" r="2.6"/><path d="M13 8.6V22M7 13h12M4.5 16.5c1.2 3.6 4.6 5.5 8.5 5.5s7.3-1.9 8.5-5.5"/></svg>
     Anchorline</a>
   {% set menu = [('command','/karthik','Overview'),('desk','/karthik/desk','Trade ideas'),('portfolio','/karthik/portfolio','Holdings'),
                  ('performance','/karthik/performance','Results'),('risk','/karthik/risk','Rules'),('intel','/karthik/intel','News'),

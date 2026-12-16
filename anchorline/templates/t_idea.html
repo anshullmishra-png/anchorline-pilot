@@ -34,11 +34,11 @@
     <article class="memo">
       <div class="mh"><span>Research memo</span><span>{{ t.id }}</span></div>
       <h2>{{ t.ticker }}{% if t.company %} · {{ t.company }}{% endif %}</h2>
-      <div style="font:13px var(--sans);color:#5D6670">{{ (t.event_type or 'event')|replace('_',' ')|capitalize }} · {{ t.source_name }} · published {{ t.published_txt }}{% if t.conditions_version %} · conditions v{{ t.conditions_version }}{% endif %}</div>
+      <div style="font:13px var(--sans);color:#5F6862">{{ (t.event_type or 'event')|replace('_',' ')|capitalize }} · {{ t.source_name }} · published {{ t.published_txt }}{% if t.conditions_version %} · conditions v{{ t.conditions_version }}{% endif %}</div>
 
       <h4>1 · What happened?</h4>
       <p>{{ t.headline }}</p>
-      {% if t.quote %}<blockquote>“{{ t.quote }}”</blockquote><div style="font:12px var(--sans);color:#5D6670">Verbatim quote{% if t.stage != 'verify' and t.thesis %}, <b style="color:#1E7A55">verified</b> against the article text{% endif %} · <a href="{{ t.source_url }}" target="_blank" rel="noopener">original source ↗</a>{% if t.archive_url %} · <a href="{{ t.archive_url }}" target="_blank" rel="noopener">permanent copy ↗</a>{% endif %}</div>
+      {% if t.quote %}<blockquote>“{{ t.quote }}”</blockquote><div style="font:12px var(--sans);color:#5F6862">Verbatim quote{% if t.stage != 'verify' and t.thesis %}, <b style="color:#1E7A55">verified</b> against the article text{% endif %} · <a href="{{ t.source_url }}" target="_blank" rel="noopener">original source ↗</a>{% if t.archive_url %} · <a href="{{ t.archive_url }}" target="_blank" rel="noopener">permanent copy ↗</a>{% endif %}</div>
       {% else %}<p style="font:13px var(--sans)"><a href="{{ t.source_url }}" target="_blank" rel="noopener">Original source ↗</a>{% if t.archive_url %} · <a href="{{ t.archive_url }}" target="_blank" rel="noopener">Permanent copy ↗</a>{% endif %}</p>{% endif %}
 
       {% if t.thesis or sc %}
@@ -50,7 +50,7 @@
 
       <h4>4 · What evidence supports the thesis?</h4>
       {% if sc %}<p>{{ sc.surprise_why }} {{ sc.price_volume_why }} Source: {{ sc.source_quality_why }}</p>{% else %}<p>—</p>{% endif %}
-      {% if t.ref_price %}<p style="font:13px var(--sans);color:#5D6670">Reference price {{ t.ref_price|money }}{% if t.move_pct is not none %} · move since prior close {{ '%+.1f'|format(t.move_pct) }}%{% endif %}{% if t.avg_dollar_volume %} · avg ${{ '%.0f'|format(t.avg_dollar_volume/1e6) }}M traded per day{% endif %}</p>{% endif %}
+      {% if t.ref_price %}<p style="font:13px var(--sans);color:#5F6862">Reference price {{ t.ref_price|money }}{% if t.move_pct is not none %} · move since prior close {{ '%+.1f'|format(t.move_pct) }}%{% endif %}{% if t.avg_dollar_volume %} · avg ${{ '%.0f'|format(t.avg_dollar_volume/1e6) }}M traded per day{% endif %}</p>{% endif %}
 
       <h4>5 · What are the potential risks?</h4>
       <p>{{ sc.risk_penalty_why if sc else '—' }}</p>
@@ -65,14 +65,14 @@
 
       {% else %}
       <h4>2–6 · Thesis and score</h4>
-      <p style="font:14px var(--sans);color:#5D6670">Not reached. The idea was stopped by a deterministic check before the AI was asked to write a thesis or score it, so no AI money was spent on it.</p>
+      <p style="font:14px var(--sans);color:#5F6862">Not reached. The idea was stopped by a deterministic check before the AI was asked to write a thesis or score it, so no AI money was spent on it.</p>
       {% endif %}
       <h4>7 · Why was it accepted or rejected?</h4>
       <div class="verdict">
         {% if lab == 'Rejected' %}<b style="color:#B23B3B">Rejected at {{ t.stage or t.status }}.</b> {{ t.reject_reason }}
         {% elif t.entry_filled_at %}<b style="color:#1E7A55">Accepted and executed.</b> {{ t.reason_text or '' }}
         {% else %}<b>{{ lab }}.</b> {{ t.reason_text or '' }}{% endif %}
-        <div style="margin-top:6px;color:#5D6670;font-size:12.5px">Decision rule: score must be at least {{ c.min_score }}; position size is then set by code (4/6/8% by score × source trust), never by the AI.</div>
+        <div style="margin-top:6px;color:#5F6862;font-size:12.5px">Decision rule: score must be at least {{ c.min_score }}; position size is then set by code (4/6/8% by score × source trust), never by the AI.</div>
       </div>
       {% if t.exit_reason %}<h4>Exit rationale</h4><p>Sold by the {{ 'broker bracket' if t.exit_reason in ('stop_loss','take_profit') else 'fast job' }}: <b>{{ t.exit_reason|replace('_',' ') }}</b> at {{ t.exit_fill_px|money }} on {{ t.exit_at_txt }}.</p>{% endif %}
     </article>
@@ -114,11 +114,11 @@ window.addEventListener('DOMContentLoaded',function(){
     document.getElementById('px-load').style.display='none';document.getElementById('px-note').textContent=d.note||'';
     var pts=d.points||[];if(!pts.length){document.getElementById('px').parentNode.style.display='none';document.getElementById('px-note').textContent='Price history unavailable: '+(d.note||'no bars returned')+'.';return;}
     function flat(v){return pts.map(function(){return v;});}
-    var ds=[{label:'Price',data:pts.map(function(p){return p.c;}),borderColor:'#4F5D6E',borderWidth:1.6,pointRadius:0,tension:.15}];
-    if(d.entry)ds.push({label:'Entry',data:flat(d.entry),borderColor:'#1F4FD8',borderWidth:1,borderDash:[4,3],pointRadius:0});
+    var ds=[{label:'Price',data:pts.map(function(p){return p.c;}),borderColor:'#44524A',borderWidth:1.6,pointRadius:0,tension:.15}];
+    if(d.entry)ds.push({label:'Entry',data:flat(d.entry),borderColor:'#0E8A52',borderWidth:1,borderDash:[4,3],pointRadius:0});
     if(d.stop)ds.push({label:'Stop',data:flat(d.stop),borderColor:'#C4382E',borderWidth:1,borderDash:[4,3],pointRadius:0});
-    if(d.target)ds.push({label:'Target',data:flat(d.target),borderColor:'#0E8A5C',borderWidth:1,borderDash:[4,3],pointRadius:0});
-    if(d.exit)ds.push({label:'Exit',data:flat(d.exit),borderColor:'#8C99AA',borderWidth:1,borderDash:[2,2],pointRadius:0});
+    if(d.target)ds.push({label:'Target',data:flat(d.target),borderColor:'#0E8A52',borderWidth:1,borderDash:[4,3],pointRadius:0});
+    if(d.exit)ds.push({label:'Exit',data:flat(d.exit),borderColor:'#8F9A93',borderWidth:1,borderDash:[2,2],pointRadius:0});
     new Chart(document.getElementById('px'),{type:'line',data:{labels:pts.map(function(p){return p.t;}),datasets:ds},plugins:[alCrosshair],
       options:{maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false}},scales:{x:{grid:{display:false},ticks:{maxTicksLimit:8,maxRotation:0}},y:{position:'right',ticks:{callback:function(v){return '$'+v.toFixed(2);}}}}}});
   }).catch(function(){document.getElementById('px-load').style.display='none';document.getElementById('px-note').textContent='Price history unavailable.';});
