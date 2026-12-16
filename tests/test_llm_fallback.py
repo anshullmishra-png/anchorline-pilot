@@ -43,7 +43,19 @@ class ThinkingRejects(FakeModels):
         return super().generate_content(model, contents, config)
 
 
+def test_zero_budget_sends_no_thinking_config(monkeypatch, tmp_path):
+    reload()  # default fast budget is 0: the setting is left out, so no 400 and no retry
+    db.use_engine(f"sqlite:///{tmp_path/'t.db'}")
+    fake = ThinkingRejects()
+    monkeypatch.setattr(llm, "_client", SimpleNamespace(models=fake))
+    llm._unavailable.clear(); llm._thinking_disabled.clear()
+    out, _ = llm.call_json("t", "fast", "sys", "user", Ping)
+    assert out.answer == "OK" and fake.seen[0] is False
+    monkeypatch.setattr(llm, "_client", None)
+
+
 def test_invalid_thinking_retries_without(monkeypatch, tmp_path):
+    monkeypatch.setenv("GEMINI_FAST_THINKING_BUDGET", "512")
     reload()
     db.use_engine(f"sqlite:///{tmp_path/'t.db'}")
     fake = ThinkingRejects()
