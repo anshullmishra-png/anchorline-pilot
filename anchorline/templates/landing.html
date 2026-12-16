@@ -10,8 +10,8 @@
 {% include "_ov_css.html" %}
 <style>
 body{background:var(--navy)}
-.front{background:radial-gradient(1200px 620px at 88% -12%,#0F3B27,transparent 62%),radial-gradient(900px 500px at -10% 110%,rgba(43,217,130,.10),transparent 60%),var(--navy);color:#fff;min-height:100vh}
-.topline{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:76px;border-bottom:1px solid rgba(255,255,255,.08)}
+.front{background:radial-gradient(1200px 620px at 88% -12%,#0F3B27,transparent 62%),radial-gradient(900px 500px at -10% 110%,rgba(43,217,130,.10),transparent 60%),var(--navy);color:var(--on-navy);min-height:100vh}
+.topline{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:76px;border-bottom:1px solid rgba(var(--on-rgb),.08)}
 .topline .meta{display:flex;align-items:center;gap:18px;color:var(--foam);font-size:14px;flex-wrap:wrap;justify-content:flex-end}
 .pill2{border:1px solid rgba(43,217,130,.4);color:var(--signal);border-radius:999px;padding:4px 12px;font-weight:600;font-size:13px}
 
@@ -26,19 +26,19 @@ body{background:var(--navy)}
 .btn:hover{text-decoration:none;transform:translateY(-1px)}
 .btn.primary{background:var(--signal);color:var(--navy);box-shadow:0 10px 30px rgba(43,217,130,.25)}
 .btn.primary:hover{box-shadow:0 14px 36px rgba(43,217,130,.35)}
-.btn.ghost{color:#fff;border:1px solid rgba(255,255,255,.22)}
-.btn.ghost:hover{border-color:#fff}
+.btn.ghost{color:var(--on-navy);border:1px solid rgba(var(--on-rgb),.22)}
+.btn.ghost:hover{border-color:var(--on-navy)}
 .btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 
-.snap{background:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.14);border-radius:6px;padding:26px 26px 22px;box-shadow:0 40px 80px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.08);backdrop-filter:blur(10px)}
+.snap{background:linear-gradient(180deg,rgba(var(--on-rgb),.09),rgba(var(--on-rgb),.04));border:1px solid rgba(var(--on-rgb),.14);border-radius:6px;padding:26px 26px 22px;box-shadow:0 40px 80px rgba(0,0,0,.35),inset 0 1px 0 rgba(var(--on-rgb),.08);backdrop-filter:blur(10px)}
 .snap-h{display:flex;justify-content:space-between;align-items:center;color:var(--foam);font-size:14px}
 .snap-h .live{display:inline-flex;align-items:center;gap:8px}
 .snap-v{font:800 clamp(38px,3.6vw,52px)/1 var(--display);letter-spacing:-.04em;margin:16px 0 6px}
 .snap-c{font-size:15.5px;color:var(--foam)}
 .snap svg{width:100%;height:120px;display:block;margin:20px 0 18px;overflow:visible}
-.snap .grid3{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid rgba(255,255,255,.1)}
+.snap .grid3{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid rgba(var(--on-rgb),.1)}
 .snap .grid3 div{padding:14px 0 0}
-.snap .grid3 div+div{padding-left:16px;border-left:1px solid rgba(255,255,255,.1)}
+.snap .grid3 div+div{padding-left:16px;border-left:1px solid rgba(var(--on-rgb),.1)}
 .snap .grid3 b{display:block;font:700 24px var(--display);letter-spacing:-.02em}
 .snap .grid3 span{color:var(--foam);font-size:13px}
 .snap .src{color:rgba(185,204,194,.65);font-size:12.5px;margin-top:16px}
@@ -51,7 +51,7 @@ body{background:var(--navy)}
 .door{position:relative;display:flex;flex-direction:column;background:var(--card);color:var(--ink);border-radius:6px;overflow:hidden;text-decoration:none;transition:transform .2s cubic-bezier(.2,.7,.2,1),box-shadow .2s}
 .door:hover{transform:translateY(-6px);box-shadow:0 30px 60px rgba(0,0,0,.35);text-decoration:none}
 .door:focus-visible{outline:3px solid var(--signal);outline-offset:4px}
-.door .art{height:180px;padding:40px 0 14px;background:linear-gradient(160deg,#0F2A1E,#07110D);display:grid;place-items:center;position:relative}
+.door .art{height:180px;padding:40px 0 14px;background:linear-gradient(160deg,var(--navy3),var(--navy));display:grid;place-items:center;position:relative}
 .door .art svg{width:78%;height:100%;max-height:120px}
 .door .who{position:absolute;left:18px;top:16px;color:var(--signal);font-weight:600;font-size:13.5px}
 .door .body{padding:22px 24px 24px;display:flex;flex-direction:column;flex:1}
@@ -136,13 +136,13 @@ body{background:var(--navy)}
       <a class="door" href="{{ link('/karthik') }}">
         <div class="art"><span class="who">Investment head, Karthik</span>
           <svg viewBox="0 0 240 110" aria-hidden="true"><path d="M8,92 L60,80 L100,70 L130,52 L160,58 L190,34 L232,22" fill="none" stroke="#2BD982" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M8,96 L60,94 L100,90 L130,84 L160,88 L190,80 L232,78" fill="none" stroke="#7FD7A9" stroke-width="2" stroke-dasharray="5 4" opacity=".8"/>
-            <circle cx="60" cy="80" r="5" fill="#fff" stroke="#07110D" stroke-width="2"/><circle cx="130" cy="52" r="5" fill="#4FE39A" stroke="#07110D" stroke-width="2"/><circle cx="190" cy="34" r="5" fill="#fff" stroke="#07110D" stroke-width="2"/><circle cx="232" cy="22" r="5" fill="#2BD982"/></svg></div>
+            <circle cx="60" cy="80" r="5" style="fill:var(--on-navy)" stroke="#07110D" stroke-width="2"/><circle cx="130" cy="52" r="5" fill="#4FE39A" stroke="#07110D" stroke-width="2"/><circle cx="190" cy="34" r="5" style="fill:var(--on-navy)" stroke="#07110D" stroke-width="2"/><circle cx="232" cy="22" r="5" fill="#2BD982"/></svg></div>
         <div class="body"><h3>Main dashboard</h3><p>Every trade, and why.</p>
           <span class="go">Open the dashboard<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
       </a>
       <a class="door" href="{{ link('/owner') }}">
         <div class="art"><span class="who">Owner, Mr Anand</span>
-          <svg viewBox="0 0 240 110" aria-hidden="true"><line x1="6" x2="234" y1="70" y2="70" stroke="rgba(255,255,255,.25)" stroke-dasharray="4 4"/>
+          <svg viewBox="0 0 240 110" aria-hidden="true"><line x1="6" x2="234" y1="70" y2="70" style="stroke:rgba(var(--on-rgb),.25)" stroke-dasharray="4 4"/>
             {% for x, h1, h2 in [(20,30,18),(70,42,30),(120,58,16),(170,22,26),(210,46,34)] %}<rect x="{{ x }}" y="{{ 70 - h1 }}" width="14" height="{{ h1 }}" rx="3" fill="#2BD982"/><rect x="{{ x + 17 }}" y="{{ 70 - h2 }}" width="14" height="{{ h2 }}" rx="3" fill="#7FD7A9" opacity=".85"/>{% endfor %}</svg></div>
         <div class="body"><h3>Owner summary</h3><p>The result, day by day.</p>
           <span class="go">Open the summary<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
@@ -150,7 +150,7 @@ body{background:var(--navy)}
       <a class="door" href="{{ link('/family/07') }}">
         <div class="art"><span class="who">Family point of contact</span>
           <svg viewBox="0 0 240 110" aria-hidden="true"><rect x="92" y="16" width="56" height="88" rx="16" fill="none" stroke="#B9CCC2" stroke-width="2.5"/><rect x="104" y="8" width="32" height="8" rx="3" fill="none" stroke="#B9CCC2" stroke-width="2.5"/>
-            <path d="M94,52 C104,47 114,47 120,52 S136,57 146,52 V96 a8,8 0 0 1 -8,8 H102 a8,8 0 0 1 -8,-8 Z" fill="#2BD982"/><line x1="84" x2="156" y1="62" y2="62" stroke="#fff" stroke-dasharray="4 4"/></svg></div>
+            <path d="M94,52 C104,47 114,47 120,52 S136,57 146,52 V96 a8,8 0 0 1 -8,8 H102 a8,8 0 0 1 -8,-8 Z" fill="#2BD982"/><line x1="84" x2="156" y1="62" y2="62" style="stroke:var(--on-navy)" stroke-dasharray="4 4"/></svg></div>
         <div class="body"><h3>Family view</h3><p>Your family's share, in plain words.</p>
           <span class="go">Open the family view<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span></div>
       </a>
