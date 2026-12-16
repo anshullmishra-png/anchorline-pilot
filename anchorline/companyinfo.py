@@ -2,7 +2,9 @@
 
 - Sector: from the company's official SIC industry code (data.sec.gov/submissions), mapped to 10 broad sectors.
 - Size: shares outstanding (dei:EntityCommonStockSharesOutstanding, latest filing) x live price.
-- Fund or operating company: SEC "entityType" plus a name check, so ETFs and trusts are never bought.
+- Fund or operating company: a name check plus the SEC filing record (industry code, fund forms), so ETFs and
+  trusts are never bought. SEC's "entityType" alone can't decide: it labels every foreign company "other", the
+  same as an ETF, which wrongly turned TotalEnergies, Equinor and STMicroelectronics into "funds".
 Results are cached per company per day. Any lookup can fail: callers decide whether that fails open or closed.
 """
 from __future__ import annotations
@@ -75,6 +77,28 @@ def sector_from_sic(sic) -> str | None:
 
 def looks_like_fund(name: str) -> bool:
     return bool(FUND_NAME.search(name or ""))
+
+
+# SIC codes of pooled vehicles (commodity trusts, open-end funds, investment offices, unit trusts)
+FUND_SIC = {"6221", "6722", "6726", "6792"}
+# forms only investment companies file (annual census, monthly portfolio, fund prospectus, shareholder reports).
+# Not N-PX: since 2024 every institutional manager files proxy votes on it (Alibaba does).
+FUND_FORMS = ("N-CEN", "NPORT", "N-CSR", "N-1A", "485", "N-2")
+
+
+def is_fund_registrant(sub: dict) -> bool:
+    """From a data.sec.gov submissions record: True for a fund, ETF or trust, False for an operating company.
+    An operating company (US or foreign) has an industry code that isn't a fund code and files no fund forms."""
+    et = (sub.get("entityType") or "").lower()
+    if et == "investment":
+        return True
+    sic = str(sub.get("sic") or "").strip()
+    forms = ((sub.get("filings") or {}).get("recent") or {}).get("form") or []
+    if any(f.startswith(FUND_FORMS) for f in forms):
+        return True
+    if not sic or sic in FUND_SIC:
+        return True
+    return looks_like_fund(sub.get("name") or "")
 
 
 # Legal-form and share-class words that say nothing about WHICH company it is.
@@ -157,7 +181,7 @@ def latest_shares_outstanding(concept: dict | None) -> float | None:
 
 def profile(ticker: str) -> dict:
     """{'cik','name','sic','sector','entity_type','is_fund','shares_outstanding'}; missing facts are None."""
-    key = f"company:{ticker.upper()}"
+    key = f"company:v2:{ticker.upper()}"  # v2: fund test no longer trusts entityType alone
     cached = db.kv_get(key)
     today = now_utc().date().isoformat()
     if cached and cached.get("_date") == today:
@@ -171,9 +195,7 @@ def profile(ticker: str) -> dict:
             sub = _sec_json(f"https://data.sec.gov/submissions/CIK{cik}.json") or {}
             out.update(name=sub.get("name"), sic=sub.get("sic") or None, entity_type=sub.get("entityType"))
             out["sector"] = sector_from_sic(out["sic"])
-            # SEC's own label decides; the name check is only for registrants that give no entity type
-            et = (out["entity_type"] or "").lower()
-            out["is_fund"] = (et != "operating") if et else looks_like_fund(out["name"] or "")
+            out["is_fund"] = is_fund_registrant(sub)
             concept = _sec_json(f"https://data.sec.gov/api/xbrl/companyconcept/CIK{cik}/dei/"
                                 "EntityCommonStockSharesOutstanding.json")
             out["shares_outstanding"] = latest_shares_outstanding(concept)
