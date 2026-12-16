@@ -14,3 +14,6 @@ evals/results/
 .vercel
 .env*
 .claude/
+
+# local setup notes (contains no secrets, but keep local)
+KEYS_CHECKLIST.md
