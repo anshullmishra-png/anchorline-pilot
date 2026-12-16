@@ -4,3 +4,6 @@ scripts/
 *.db
 .env
 evals/results/
+.env.*
+.venv/
+KEYS_CHECKLIST.md
