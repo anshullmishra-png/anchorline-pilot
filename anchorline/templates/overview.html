@@ -47,6 +47,12 @@
       <span class="tl-v trio"><span>{{ td.bought|length }}<small>bought</small></span><span>{{ td.sold|length }}<small>sold</small></span><span>{{ td.turned_down }}<small>passed on</small></span></span>
       <span class="tl-list mute" id="nx" data-next="{{ next_chk or '' }}" data-open="{{ 1 if clock.is_open else 0 }}" data-next-open="{{ clock.next_open or '' }}"><span id="nx-t">Watching the news</span></span>
     </a>
+    {% set cd = g.cost_by_day|selectattr('day','equalto', (today.date.isoformat() if today else ''))|list %}{% set uc = g.unit_costs %}
+    <a class="tile" href="{{ link('/karthik/performance') }}#costs">
+      <span class="tl-k">Running cost</span>
+      <span class="tl-v">${{ '%.2f'|format(cd[0].total_usd if cd else uc.hosting_per_day_usd) }} <small>today</small></span>
+      <span class="tl-list mute">${{ '%.2f'|format(uc.total_usd) }} so far{% if uc.per_completed_usd %} · ${{ '%.2f'|format(uc.per_completed_usd) }} per trade{% endif %}</span>
+    </a>
     {% if brief.attention %}
     <a class="tile att" href="{{ link('/karthik/system') }}">
       <span class="tl-k">Needs a look</span>
@@ -60,6 +66,20 @@
       <span class="tl-list mute">{{ r.breaches|length }} rule breaches · nothing flagged</span>
     </a>
     {% endif %}
+  </section>
+
+  {% set done = (g.open + g.closed_all)|sort(attribute='entry_filled_at', reverse=True) %}
+  <section class="ledger" aria-labelledby="led-h">
+    <div class="lt-head"><span class="tl-k" id="led-h">Every trade and why · {{ done|length }} of {{ p.target }}</span>{% if done|length > 6 %}<a href="{{ link('/karthik/desk', w='pilot') }}">All {{ done|length }} →</a>{% endif %}</div>
+    {% if done %}<table class="led">
+      {% for t in done[:6] %}{% set rv = t.ret_pct if t.status == 'closed' else t.unrealized_pct %}
+      <tr>
+        <td class="led-t"><a href="{{ link('/karthik/idea/' ~ t.id) }}">{{ t.ticker }}</a></td>
+        <td class="led-w">{{ t.headline|truncate(84) }}{% if t.source_url %} <a href="{{ t.source_url }}" target="_blank" rel="noopener" class="src">{{ t.source_name or 'source' }} ↗</a>{% endif %}</td>
+        <td class="led-d">{{ t.entry_filled_at|dhm }} ET</td>
+        <td class="led-r {{ 'up' if (rv or 0) >= 0 else 'down' }}">{{ rv|pct }}<small>{{ (t.exit_reason or '')|replace('_',' ') if t.status == 'closed' else 'open' }}</small></td>
+      </tr>{% endfor %}
+    </table>{% else %}<div class="empty"><b>No trades yet</b>Each trade will appear here with the news that caused it.</div>{% endif %}
   </section>
 
   {% if trail_t %}{% from "_trail.html" import trail_list %}

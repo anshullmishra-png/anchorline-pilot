@@ -106,7 +106,7 @@ body{background:var(--navy)}
         <p class="lede2">Reads the news. Argues against itself. Never breaks a rule.</p>
         <div class="ctas">
           <a class="btn primary" href="{{ link('/karthik') }}">Open the main dashboard<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
-          <a class="btn ghost" href="#how">How it works</a>
+          <a class="btn ghost" href="{{ link('/karthik/desk', w='pilot') }}">See every trade</a>
         </div>
       </div>
 
@@ -158,24 +158,7 @@ body{background:var(--navy)}
   </div>
 </div>
 
-<section class="how" id="how" aria-labelledby="how-h">
-  <div class="wrap">
-    <h2 id="how-h">How it works</h2>
-    <div class="steps4">
-      <div class="step4"><div class="n">1</div><h3>Reads the news</h3><p>Filings and announcements, as they land.</p></div>
-      <div class="step4"><div class="n">2</div><h3>Argues both sides</h3><p>A second AI tries to talk it out of every trade.</p></div>
-      <div class="step4"><div class="n">3</div><h3>Code enforces the rules</h3><p>The AI can't override a limit.</p></div>
-      <div class="step4"><div class="n">4</div><h3>Reports every evening</h3><p>One email: what, why, and what's next.</p></div>
-    </div>
-    {% if c %}
-    <div class="rules3">
-      <div><b>{{ c.max_position_pct|round|int }}%</b><span>most in any one stock</span></div>
-      <div><b>{{ c.min_cash_pct|round|int }}%</b><span>always kept in cash</span></div>
-      <div><b>{{ c.max_hold_sessions }} days</b><span>longest any stock is held</span></div>
-      <div><b>{{ c.min_score }}/100</b><span>score needed to buy</span></div>
-    </div>{% endif %}
-  </div>
-</section>
+
 <footer class="foot"><div class="wrap"><span>Paper money, real prices. Not investment advice.</span></div></footer>
 {% include "_ov_js.html" %}
 </body>

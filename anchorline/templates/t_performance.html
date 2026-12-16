@@ -56,7 +56,7 @@
     <td class="n">{% if wk %}<b class="{{ 'pos' if wk.change >= 0 else 'neg' }}">{{ '%+.2f'|format(wk.change) }}</b> <span class="mute">{{ wk.win }}W {{ wk.loss }}L</span>{% else %}<span class="mute">no change</span>{% endif %}</td></tr>{% endfor %}</tbody></table>
     {% else %}<div class="empty"><b>No sources scored yet</b>Trust starts from a prior per source and moves 0.30–0.90 as trades close. It scales size, never the risk rules.</div>{% endif %}
   </div></div>
-  <div class="c6 panel"><div class="hd"><h3>Cost of running the system</h3><div class="meta">per US trading day</div></div><div class="bd tight tw">
+  <div class="c6 panel" id="costs"><div class="hd"><h3>Cost of running the system</h3><div class="meta">per US trading day</div></div><div class="bd tight tw">
     {% if g.cost_by_day %}<table class="t"><thead><tr><th>Day (ET)</th><th class="n">AI calls</th><th class="n">AI cost</th><th class="n">Hosting/data</th><th class="n">Total</th></tr></thead><tbody>
     {% for c in g.cost_by_day|reverse %}<tr><td class="mono">{{ c.day }}</td><td class="n">{{ c.calls }}</td><td class="n">{{ '$%.4f'|format(c.llm_usd) }}</td><td class="n">{{ '$%.2f'|format(c.hosting_usd) }}</td><td class="n"><b>{{ '$%.4f'|format(c.total_usd) }}</b></td></tr>{% endfor %}</tbody></table>
     {% else %}<div class="empty"><b>No costs yet</b></div>{% endif %}
