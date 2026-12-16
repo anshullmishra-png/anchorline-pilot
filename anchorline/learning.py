@@ -94,6 +94,9 @@ def table() -> list[dict]:
     out = []
     for r in db.rows(select(db.source_trust).order_by(db.source_trust.c.source)):
         r["trust"] = trust_value(r["alpha"], r["beta"])
-        r["prior"] = trust_value(*prior_for(r["source"]))
+        pa, pb = prior_for(r["source"])
+        r["prior"] = trust_value(pa, pb)
+        # real outcomes only: alpha/beta include the starting pseudo-counts, which are not trades
+        r["wins"], r["losses"] = max(0, round(r["alpha"] - pa)), max(0, round(r["beta"] - pb))
         out.append(r)
     return out

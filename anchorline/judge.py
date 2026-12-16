@@ -218,6 +218,8 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
     on_list = wl is not None and ticker in wl
     bar = cond.min_score if on_list else min(100, cond.min_score + weekly.OFF_LIST_EXTRA_SCORE)
     alive, why = check_url(r["url"])
+    if not alive and why.startswith("unreachable") and (r.get("attempts") or 0) < 2:
+        return "retry"  # a slow or briefly down site is not a dead link: try again on a later tick
     if not alive:
         _reject(tid, r, ticker, "verify", f"news link not publicly reachable ({why})")
         return "rejected"
@@ -328,10 +330,12 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
     return "proposed"
 
 
-def _claim_newest_candidate():
+def _claim_newest_candidate(skip: set | None = None):
     for _ in range(5):
-        c = db.one(select(db.news_items).where(db.news_items.c.status == "candidate")
-                   .order_by(db.news_items.c.published_at.desc()).limit(1))
+        q = select(db.news_items).where(db.news_items.c.status == "candidate")
+        if skip:  # tried once already in this tick: a retry waits for the next tick
+            q = q.where(db.news_items.c.id.notin_(list(skip)))
+        c = db.one(q.order_by(db.news_items.c.published_at.desc()).limit(1))
         if not c:
             return None
         # atomic claim so overlapping ticks never analyse the same item
@@ -363,10 +367,12 @@ def analyse_candidates(alp: Alpaca, deadline: float, per_call_seconds: float = 3
     from concurrent.futures import ThreadPoolExecutor
 
     stats = {"proposed": 0, "rejected": 0, "retry": 0}
+    tried: set = set()
     while time.time() + per_call_seconds < deadline:
-        wave = [c for c in (_claim_newest_candidate() for _ in range(max(1, workers))) if c]
+        wave = [c for c in (_claim_newest_candidate(tried) for _ in range(max(1, workers))) if c]
         if not wave:
             break
+        tried.update(c["id"] for c in wave)
         with ThreadPoolExecutor(max_workers=len(wave)) as ex:
             futures = [ex.submit(_analyse_claimed, alp, c) for c in wave]
         errors = [f.exception() for f in futures if f.exception()]

@@ -73,6 +73,16 @@ def test_trust_storage_updates():
     assert learning.prior_for("SEC 8-K") == (6.0, 4.0)
 
 
+def test_trust_table_counts_real_outcomes_not_priors():
+    db.use_engine("sqlite:///:memory:")
+    learning.trust_for("benzinga")  # creates the row at the 5/5 prior
+    rows = {r["source"]: r for r in learning.table()}
+    assert (rows["benzinga"]["wins"], rows["benzinga"]["losses"]) == (0, 0)
+    learning.record_outcome("benzinga", "T1", -2.0)
+    rows = {r["source"]: r for r in learning.table()}
+    assert (rows["benzinga"]["wins"], rows["benzinga"]["losses"]) == (0, 1)
+
+
 # ---------- quote verification (Critical: reasons must be checkable) ----------
 
 ARTICLE = "<p>Acme Corp today raised its full‑year revenue guidance to $4.2 billion, up from $3.9 billion.</p>"
