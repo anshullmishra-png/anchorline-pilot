@@ -230,9 +230,9 @@ def test_ticker_off_this_weeks_watchlist_needs_a_higher_score(env):
     _candidate("alp:10", "https://example.com/c", "h10")
     judge.analyse_candidates(env, time.time() + 100)
     t = db.rows(db.trades.select())[0]
-    # the fake thesis scores 68: enough on the list (65), not off it (75)
+    # the fake thesis scores 68: enough on the list (65), not off it (70)
     assert t["status"] == "rejected" and t["stage"] == "score"
-    assert "off this week's watchlist, so it needs 75 instead of 65" in t["reject_reason"]
+    assert "off this week's watchlist, so it needs 70 instead of 65" in t["reject_reason"]
 
 
 def test_off_list_idea_still_trades_when_it_clears_the_higher_bar(env, monkeypatch):
@@ -250,7 +250,7 @@ def test_no_theme_yet_means_every_idea_needs_the_higher_score(env):
     _candidate("alp:11", "https://example.com/d", "h11")
     judge.analyse_candidates(env, time.time() + 100)
     t = db.rows(db.trades.select())[0]
-    assert t["status"] == "rejected" and t["stage"] == "score" and "needs 75" in t["reject_reason"]
+    assert t["status"] == "rejected" and t["stage"] == "score" and "needs 70" in t["reject_reason"]
 
 
 def test_devils_advocate_can_stop_a_trade(env, monkeypatch):

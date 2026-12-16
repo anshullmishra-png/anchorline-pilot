@@ -9,10 +9,10 @@
 </div>
 
 <div class="panel" style="margin-bottom:14px">
-  <div class="hd"><h3>This week's theme</h3><div class="meta">listed stocks need {{ c.min_score }}; others {{ [c.min_score + 10, 100]|min }}</div></div>
+  <div class="hd"><h3>This week's theme</h3><div class="meta">listed stocks need {{ c.min_score }}; others {{ [c.min_score + off_list_extra, 100]|min }}</div></div>
   <div class="bd">{% if theme %}<b>{{ theme.theme }}</b> <span class="ink2">{{ theme.rationale }}</span>
     <ul class="kv" style="list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px">{% for tk in theme.watchlist %}<li><span class="mono"><b>{{ tk }}</b></span> <span class="ink2">{{ (theme.why or {}).get(tk) or '' }}</span></li>{% endfor %}</ul>
-  {% else %}<span class="ink2">Not picked yet this week. Until then every stock needs {{ [c.min_score + 10, 100]|min }}.</span>{% endif %}</div>
+  {% else %}<span class="ink2">Not picked yet this week. Until then every stock needs {{ [c.min_score + off_list_extra, 100]|min }}.</span>{% endif %}</div>
 </div>
 
 <div class="panel" style="margin-bottom:14px">

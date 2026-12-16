@@ -1,7 +1,7 @@
 """Weekly theme and watchlist, and the weekly source scorecard.
 
 Once a week (first think tick of an ISO week) the strong model picks one theme and up to 10 tickers it
-affects. From then on, tickers on the watchlist need the normal score and all others need 10 points more. The theme is stored in the
+affects. From then on, tickers on the watchlist need the normal score and all others need OFF_LIST_EXTRA_SCORE (5) points more. The theme is stored in the
 kv table under "theme:<ISO week>", so no schema change is needed.
 """
 from __future__ import annotations
@@ -17,7 +17,7 @@ from .textutil import truncate
 from .timeutil import iso, now_et, now_utc
 
 MAX_WATCHLIST = 10
-OFF_LIST_EXTRA_SCORE = 10  # off-watchlist ideas must clear the committee bar by this much
+OFF_LIST_EXTRA_SCORE = 5  # off-watchlist ideas must clear the committee bar by this much
 TICKER_RE = re.compile(r"^[A-Z]{1,5}(\.[A-Z])?$")
 LOOKBACK_DAYS = 7
 MAX_HEADLINES = 150
