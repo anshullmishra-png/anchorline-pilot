@@ -1,7 +1,6 @@
 name: cron-backup
+# Backup only: started by the watchdog when cron-job.org's jobs go quiet (or by hand), then keeps itself going.
 on:
-  schedule:
-    - cron: "*/30 * * * *"
   workflow_dispatch: {}
 concurrency:
   group: cron-loop
