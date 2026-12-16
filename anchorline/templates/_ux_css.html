@@ -6,24 +6,24 @@
 .tape .wrap,.subnav .wrap{max-width:1240px;margin:0 auto;padding-left:28px;padding-right:28px}
 @media (max-width:640px){.tape .wrap,.subnav .wrap{padding-left:18px;padding-right:18px}}
 /* today tape: one thin ledger line under the nav on every investment-head page */
-.tape{background:#0A1510;border-bottom:1px solid rgba(255,255,255,.06);color:#8FA197;font-size:11.5px;letter-spacing:.04em}
+.tape{background:var(--navy2);border-bottom:1px solid rgba(var(--on-rgb),.06);color:var(--foam);font-size:11.5px;letter-spacing:.04em}
 .tape .wrap{display:flex;align-items:center;gap:22px;min-height:34px;overflow-x:auto;scrollbar-width:none;white-space:nowrap}
 .tape .wrap::-webkit-scrollbar{display:none}
-.tape b{color:#E8F1EC;font-weight:600}
-.tape .lab{color:#2BD982;text-transform:uppercase;letter-spacing:.14em;font-weight:600}
-.tape .sep{width:1px;height:12px;background:rgba(255,255,255,.12)}
-.tape a{color:#B9CCC2;text-decoration:underline;text-decoration-color:rgba(185,204,194,.35);text-underline-offset:3px}
-.tape .up{color:#4FE39A}.tape .dn{color:#FF8E7E}
+.tape b{color:var(--on-navy);font-weight:600}
+.tape .lab{color:var(--signal);text-transform:uppercase;letter-spacing:.14em;font-weight:600}
+.tape .sep{width:1px;height:12px;background:rgba(var(--on-rgb),.12)}
+.tape a{color:var(--foam);text-decoration:underline;text-decoration-color:rgba(185,204,194,.35);text-underline-offset:3px}
+.tape .up{color:var(--upn)}.tape .dn{color:var(--downn,#FF8E7E)}
 .tape .nx{margin-left:auto;display:flex;align-items:center;gap:8px}
 .tape .nx i{width:6px;height:6px;border-radius:50%;background:#2BD982;box-shadow:0 0 0 0 rgba(43,217,130,.6);animation:ping 2s infinite}
 @keyframes ping{0%{box-shadow:0 0 0 0 rgba(43,217,130,.55)}80%,100%{box-shadow:0 0 0 7px rgba(43,217,130,0)}}
 
 /* grouped navigation: five groups, the active group's pages as a second row */
-.subnav{background:var(--navy,#07110D);border-bottom:1px solid rgba(255,255,255,.06)}
+.subnav{background:var(--navy,#07110D);border-bottom:1px solid rgba(var(--on-rgb),.06)}
 .subnav .wrap{display:flex;gap:4px;padding-top:10px;padding-bottom:0}
-.subnav a{color:#8FA197;font-size:13px;font-weight:500;padding:7px 12px 9px;border-bottom:2px solid transparent;text-decoration:none}
-.subnav a:hover{color:#fff}
-.subnav a.on{color:#fff;border-bottom-color:#2BD982}
+.subnav a{color:var(--foam);font-size:13px;font-weight:500;padding:7px 12px 9px;border-bottom:2px solid transparent;text-decoration:none}
+.subnav a:hover{color:var(--on-navy)}
+.subnav a.on{color:var(--on-navy);border-bottom-color:#2BD982}
 
 /* evidence trail */
 .trailbox{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:18px}
@@ -79,9 +79,17 @@ td.empty{border:0;background:none}
 .flash{animation:flash 1.2s ease}
 @keyframes flash{0%{background:rgba(43,217,130,.25)}100%{background:transparent}}
 
+/* chrome tokens: the bar, hero bands and tape read these, so each theme is one surface */
+:root{--on-navy:#fff;--on-rgb:255,255,255}
+html[data-theme=light]{--navy:#F3F1EA;--navy2:#EAE7DE;--navy3:#DCEFE3;--foam:#44524A;--sky:#0E8A52;--signal:#0E8A52;--upn:#0E8A52;--downn:#C4382E;
+  --on-navy:#0E1712;--on-rgb:14,23,18}
+html[data-theme=light] .bar,html[data-theme=light] .subnav,html[data-theme=light] .tape{border-bottom:1px solid var(--line)}
+html[data-theme=light] .band,html[data-theme=light] .front{background:var(--navy)!important;background-image:radial-gradient(900px 420px at 85% -10%,rgba(14,138,82,.08),transparent 60%)!important}
+html[data-theme=light] .ph1::before{background:var(--navy)}
+html[data-theme=light] .ph1{border-bottom:1px solid var(--line)}
 /* dark/light switch */
-.thm{background:transparent;border:1px solid rgba(255,255,255,.18);color:#B9CCC2;border-radius:6px;width:34px;height:34px;display:grid;place-items:center;cursor:pointer}
-.thm:hover{color:#fff;border-color:rgba(255,255,255,.4)}
+.thm{background:transparent;border:1px solid rgba(var(--on-rgb),.18);color:var(--foam);border-radius:6px;width:34px;height:34px;display:grid;place-items:center;cursor:pointer}
+.thm:hover{color:var(--on-navy);border-color:rgba(var(--on-rgb),.4)}
 .thm svg{width:16px;height:16px}
 html[data-theme=dark]{color-scheme:dark;
   --bg:#07110D;--paper:#07110D;--bg2:#0D1913;--panel:#0D1913;--card:#0D1913;--soft:#13221A;--line:#1E2F26;--line2:#17261E;

@@ -102,7 +102,7 @@
       {% if theme %}
         <h3>{{ theme.theme }}</h3>
         <p>{{ theme.rationale }}</p>
-        <p style="margin-bottom:12px;color:#fff">These stocks need the normal score of {{ c.min_score }} this week; any other stock needs {{ [c.min_score + 10, 100]|min }}. Tap one to see why it is on the list.</p>
+        <p style="margin-bottom:12px;color:var(--on-navy)">These stocks need the normal score of {{ c.min_score }} this week; any other stock needs {{ [c.min_score + 10, 100]|min }}. Tap one to see why it is on the list.</p>
         <div class="chips">{% for tk in theme.watchlist %}<button type="button" class="chip" aria-pressed="false" data-why="{{ (theme.why or {}).get(tk) or 'No reason recorded.' }}">{{ tk }}</button>{% endfor %}</div>
         <div class="why" id="why" aria-live="polite">Tap a stock above.</div>
       {% else %}

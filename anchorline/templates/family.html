@@ -40,7 +40,7 @@
             <clipPath id="jar"><rect x="46" y="50" width="228" height="268" rx="40"/></clipPath>
             <linearGradient id="liq" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#6FE7A8"/><stop offset="1" stop-color="#E9A21B"/></linearGradient>
           </defs>
-          <rect x="46" y="50" width="228" height="268" rx="40" fill="rgba(255,255,255,.04)"/>
+          <rect x="46" y="50" width="228" height="268" rx="40" style="fill:rgba(var(--on-rgb),.04)"/>
           <g clip-path="url(#jar)">
             <g class="fill" style="--ly:{{ ly }}px">
               <path class="wave w2" d="M0,8 C40,0 80,0 120,8 S200,16 240,8 S320,0 360,8 S440,16 480,8 S560,0 600,8 S680,16 720,8 V400 H0 Z" fill="#9FF0C6" fill-opacity=".55"/>
@@ -49,7 +49,7 @@
           </g>
           <rect x="46" y="50" width="228" height="268" rx="40" fill="none" stroke="rgba(185,204,194,.55)" stroke-width="3"/>
           <rect x="96" y="30" width="128" height="18" rx="7" fill="none" stroke="rgba(185,204,194,.55)" stroke-width="3"/>
-          <line x1="34" x2="286" y1="184" y2="184" stroke="#fff" stroke-width="2" stroke-dasharray="6 6" opacity=".8"/>
+          <line x1="34" x2="286" y1="184" y2="184" style="stroke:var(--on-navy)" stroke-width="2" stroke-dasharray="6 6" opacity=".8"/>
           <text x="40" y="176" class="jar-l">Started with {{ start_val|money }}</text>
         </svg>
         <figcaption><b>Now {{ now_val|money }}</b>{% if diff|round(2) == 0 %}Level with the start line.{% elif diff > 0 %}Above the start line: your share has grown.{% else %}Below the start line: your share is down for now.{% endif %}</figcaption>
