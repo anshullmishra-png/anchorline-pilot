@@ -71,9 +71,11 @@ def test_only_signed_karthik_changes_apply():
     assert decide_route(_out(role="family", fam="07"), False) == "decline_not_karthik"
 
 
-def test_unsigned_or_forwarded_change_is_held_and_asked():
-    assert decide_route(_out(role="unknown"), False) == "ask_who"
+def test_unsigned_change_is_treated_as_karthik_but_forwarded_is_held():
+    assert decide_route(_out(role="unknown"), False) == "apply_unsigned"
     assert decide_route(_out(role="karthik", fwd=True), False) == "ask_who"
+    assert decide_route(_out(role="unknown", fwd=True), False) == "ask_who"
+    assert decide_route(_out(role="family", fam="07", fwd=True), False) == "ask_who"
 
 
 def test_karthik_confirmation_applies_the_held_request_only_if_one_is_held():
@@ -132,26 +134,52 @@ def test_family_change_is_not_applied_and_karthik_is_told(monkeypatch):
     assert res["action"]["route"] == "decline_not_karthik"
 
 
-def test_unsigned_safer_change_applies_at_once(monkeypatch):
-    inbox, cmod, sent = _mail_env(monkeypatch, [_out(role="unknown")])  # keep 30% cash: safer
-    inbox.handle(_mail(1))
-    assert cmod.current()[1].min_cash_pct == 30
-    assert "APPLIED NOW" in sent[0] and "NOT APPLIED YET" not in sent[0]
-    assert db.kv_get(inbox.PENDING_KEY) is None
-
-
-def test_unsigned_looser_change_is_held_then_applied_on_karthiks_confirmation(monkeypatch):
+def test_unsigned_change_applies_in_full_and_says_how_to_undo(monkeypatch):
     from anchorline.prompts import ChangeItem
-    looser = [ChangeItem(key="min_score", value_json="55"), ChangeItem(key="min_cash_pct", value_json="30")]
-    held, again = _out(role="unknown"), _out(role="unknown")
-    held.changes, again.changes = list(looser), list(looser)
-    inbox, cmod, sent = _mail_env(monkeypatch, [held, _out(intent="OTHER", conf=True), again])
-    inbox.handle(_mail(1))
+    both = [ChangeItem(key="min_score", value_json="55"), ChangeItem(key="min_cash_pct", value_json="30")]
+    o = _out(role="unknown")
+    o.changes = list(both)
+    inbox, cmod, sent = _mail_env(monkeypatch, [o])
+    res = inbox.handle(_mail(1))
     c = cmod.current()[1]
-    assert c.min_cash_pct == 30 and c.min_score == 65  # safer half now, looser half waits
-    assert "APPLIED NOW" in sent[0] and "NOT APPLIED YET" in sent[0]
+    assert c.min_score == 55 and c.min_cash_pct == 30                     # looser AND safer parts both applied
+    assert "treated as an instruction from the investment head" in sent[0] and "undo the last change" in sent[0]
+    assert res["action"]["route"] == "apply_unsigned" and db.kv_get(inbox.PENDING_KEY) is None
+    assert any(e["kind"] == "for_karthik" for e in db.rows(db.events.select()))
+
+
+def test_unsigned_change_still_cannot_break_hard_limits(monkeypatch):
+    from anchorline.prompts import ChangeItem
+    o = _out(role="unknown")
+    o.changes = [ChangeItem(key="max_position_pct", value_json="50")]
+    inbox, cmod, sent = _mail_env(monkeypatch, [o])
+    inbox.handle(_mail(1))
+    assert cmod.current()[1].max_position_pct == 10
+
+
+def test_undo_the_last_change_restores_the_previous_rules(monkeypatch):
+    from anchorline.prompts import ChangeItem
+    first = _out(role="unknown")
+    first.changes = [ChangeItem(key="min_score", value_json="55"), ChangeItem(key="min_cash_pct", value_json="30")]
+    undo = _out(role="karthik")
+    undo.changes = [ChangeItem(key="undo_last_change", value_json="true")]
+    inbox, cmod, sent = _mail_env(monkeypatch, [first, undo])
+    inbox.handle(_mail(1))
     inbox.handle(_mail(2))
-    assert cmod.current()[1].min_score == 55 and db.kv_get(inbox.PENDING_KEY) is None
+    c = cmod.current()[1]
+    assert c.min_score == 65 and c.min_cash_pct == 10 and cmod.current()[0] == 3   # a new version, not a rewrite
+
+
+def test_undo_with_nothing_to_undo_changes_nothing():
+    from anchorline import conditions as cmod
+    reload_db()
+    assert cmod.undo_diff(cmod.current()[1]) == {}
+
+
+def reload_db():
+    from anchorline.settings import reload
+    reload()
+    db.use_engine("sqlite:///:memory:")
 
 
 def test_safer_split():

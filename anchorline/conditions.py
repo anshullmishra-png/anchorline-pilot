@@ -355,6 +355,24 @@ def save(cond: Conditions, email_id: str | None, interpretation: str, declined: 
     return current()[0]
 
 
+def previous() -> tuple[int, Conditions, str] | None:
+    """The rules as they were before the most recent change: (version, conditions, what the latest change did)."""
+    rows = db.rows(select(db.conditions).order_by(db.conditions.c.version.desc()).limit(2))
+    if len(rows) < 2:
+        return None
+    return int(rows[1]["version"]), Conditions(**json.loads(rows[1]["json"])), rows[0]["interpretation"] or ""
+
+
+def undo_diff(cond: Conditions) -> dict[str, Any]:
+    """The change that puts every setting back to the previous version (empty if there is nothing to undo)."""
+    prev = previous()
+    if prev is None:
+        return {}
+    _, before, _ = prev
+    return {k: getattr(before, k) for k in Conditions.model_fields
+            if k != "flatten_now" and getattr(before, k) != getattr(cond, k)}
+
+
 def history() -> list[dict]:
     out = db.rows(select(db.conditions).order_by(db.conditions.c.version.desc()))
     for r in out:
@@ -367,4 +385,9 @@ def schema_for_prompt(cond: Conditions | None = None) -> str:
     lines = [f"- {k} (current value {getattr(c, k)!r}; pilot default {getattr(Conditions(), k)!r}): {d}"
              for k, d in DESCRIPTIONS.items()]
     lines.append("- free_text_rules: any other instruction that cannot be expressed with the keys above, as a short rule")
+    prev = previous() if cond is not None else None
+    if prev:
+        lines.append(f"- undo_last_change: true to put every setting back to how it was before the most recent change "
+                     f"(the most recent change was: \"{prev[2][:200]}\"). Use for 'undo', 'reverse that', "
+                     f"'go back to how it was'.")
     return "\n".join(lines)
