@@ -250,7 +250,7 @@ def handle(e: dict) -> dict:
         else:
             _reply(e, e["subject"], "Thanks. The held email did not ask for a change, so nothing was changed." + SIGN)
     elif route == "ask_who":
-        why = ("it forwards someone else's request" if out.forwarded else "it is not signed, so I cannot tell who sent it")
+        why = ("forwards someone else's request" if out.forwarded else "is not signed, so I cannot tell who sent it")
         _, cond = cmod.current()
         diff, _ = to_diff(out)
         safe, rest = cmod.split_safer(cond, diff, s.authorized_domain)
