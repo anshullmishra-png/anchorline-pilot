@@ -224,6 +224,8 @@ def karthik(request: Request, w: str = "24h"):
     f = {x["key"]: x["n"] for x in ctx["funnel"]}
     ctx["steps_n"] = [f["collected"], f["relevant"], f["scored"], ctx["advocate_passed"], f["executed"]]
     ctx["ribbon"] = views.ribbon(ctx["steps_n"])
+    # every trade, newest first; a missing fill time sorts last instead of breaking the page
+    ctx["ledger"] = sorted(ctx["g"]["open"] + ctx["g"]["closed_all"], key=lambda t: t.get("entry_filled_at") or "", reverse=True)
     try:
         tt = views.pick_trail(ctx["g"])
         ctx["trail_t"], ctx["trail"] = (tt, views.trail(tt, ctx["g"]["cond"].min_score)) if tt else (None, [])

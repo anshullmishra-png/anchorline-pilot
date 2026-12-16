@@ -287,3 +287,14 @@ def test_async_cron_reports_a_failed_start(client, monkeypatch):
     monkeypatch.setattr(httpx, "get", lambda *a, **k: (_ for _ in ()).throw(httpx.ConnectError("down")))
     r = client.get("/api/cron/think?async=1", headers={"Authorization": "Bearer s3cret"})
     assert r.status_code == 502 and r.json()["dispatched"] is False
+
+
+def test_home_survives_an_open_trade_without_a_fill_time(client):
+    from anchorline import db
+    from anchorline.timeutil import iso, now_utc
+    db.try_insert(db.trades, dict(id="T-NOFILL", ticker="NOF", status="open", stage="executed", created_at=iso(now_utc())))
+    db.try_insert(db.trades, dict(id="T-FILL", ticker="FIL", status="closed", stage="executed", created_at=iso(now_utc()),
+                                  entry_filled_at=iso(now_utc()), entry_fill_px=10.0, qty=5,
+                                  exit_filled_at=iso(now_utc()), exit_fill_px=10.1, exit_reason="take_profit", ret_pct=1.0))
+    r = client.get("/karthik")
+    assert r.status_code == 200 and "NOF" in r.text and "FIL" in r.text

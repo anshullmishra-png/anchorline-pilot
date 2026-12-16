@@ -68,14 +68,14 @@
     {% endif %}
   </section>
 
-  {% set done = (g.open + g.closed_all)|sort(attribute='entry_filled_at', reverse=True) %}
+  {% set done = ledger or [] %}
   <section class="ledger" aria-labelledby="led-h">
     <div class="lt-head"><span class="tl-k" id="led-h">Every trade and why · {{ done|length }} of {{ p.target }}</span>{% if done|length > 6 %}<a href="{{ link('/karthik/desk', w='pilot') }}">All {{ done|length }} →</a>{% endif %}</div>
     {% if done %}<table class="led">
       {% for t in done[:6] %}{% set rv = t.ret_pct if t.status == 'closed' else t.unrealized_pct %}
       <tr>
         <td class="led-t"><a href="{{ link('/karthik/idea/' ~ t.id) }}">{{ t.ticker }}</a></td>
-        <td class="led-w">{{ t.headline|truncate(84) }}{% if t.source_url %} <a href="{{ t.source_url }}" target="_blank" rel="noopener" class="src">{{ t.source_name or 'source' }} ↗</a>{% endif %}</td>
+        <td class="led-w">{{ (t.headline or '')|truncate(84) }}{% if t.source_url %} <a href="{{ t.source_url }}" target="_blank" rel="noopener" class="src">{{ t.source_name or 'source' }} ↗</a>{% endif %}</td>
         <td class="led-d">{{ t.entry_filled_at|dhm }} ET</td>
         <td class="led-r {{ 'up' if (rv or 0) >= 0 else 'down' }}">{{ rv|pct }}<small>{{ (t.exit_reason or '')|replace('_',' ') if t.status == 'closed' else 'open' }}</small></td>
       </tr>{% endfor %}
@@ -86,7 +86,7 @@
   <section class="latest" aria-labelledby="trail-h">
     <div class="lt-head">
       <div><span class="tl-k" id="trail-h">Latest {{ 'trade' if trail_t.entry_filled_at else 'idea' }}</span>
-        <h2><span class="mono">{{ trail_t.ticker }}</span> <span class="lt-co">{{ trail_t.headline|truncate(90) }}</span></h2></div>
+        <h2><span class="mono">{{ trail_t.ticker }}</span> <span class="lt-co">{{ (trail_t.headline or '')|truncate(90) }}</span></h2></div>
       <a href="{{ link('/karthik/idea/' ~ trail_t.id) }}">Memo →</a>
     </div>
     <ol class="chain" aria-label="Who decided each step">{% for s in trail %}<li class="{{ s.state }}" title="{{ s.label }}{{ ': ' ~ s.detail if s.detail }}"><em>{{ s.tag }}</em>{{ s.short }}</li>{% endfor %}</ol>
