@@ -116,11 +116,36 @@ def cik_ticker_map() -> dict[str, str]:
     return m
 
 
+EDGAR_RETRY_PAUSE_S = 2
+
+
+def _fetch_edgar_feed() -> httpx.Response | None:
+    """The SEC feed, retried once. sec.gov is sometimes slow (a 20 s read timeout about once a day). Missing one
+    fetch loses nothing: the feed always lists the latest 100 filings and the next run, 3 minutes later, reads them
+    all. So a second failure is a warning, not an error, and the run carries on."""
+    last = None
+    for attempt in (1, 2):
+        try:
+            with _sec_client() as c:
+                r = c.get(EDGAR_FEED)
+            if r.status_code < 500:
+                r.raise_for_status()
+                return r
+            last = f"HTTP {r.status_code}"
+        except httpx.TransportError as e:  # timeouts, dropped connections
+            last = f"{e.__class__.__name__}: {e}" if str(e) else e.__class__.__name__
+        if attempt == 1:
+            time.sleep(EDGAR_RETRY_PAUSE_S)
+    db.log_event("warn", "edgar_slow", f"sec.gov did not answer after 2 tries ({last}); "
+                 "skipped this fetch, the next run reads the same filings")
+    return None
+
+
 def ingest_edgar() -> int:
     ns = "{http://www.w3.org/2005/Atom}"
-    with _sec_client() as c:
-        r = c.get(EDGAR_FEED)
-        r.raise_for_status()
+    r = _fetch_edgar_feed()
+    if r is None:
+        return 0
     root = ET_XML.fromstring(r.content)
     ciks = cik_ticker_map()
     added = 0
