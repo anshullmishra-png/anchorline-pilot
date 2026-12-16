@@ -211,3 +211,25 @@ def test_time_exit_happens_before_an_early_close():
     acts = dict(exit_actions([ot], book(), for_todays_close(C, "13:00"), t(day3, 12, 35), SESSIONS, date(2026, 12, 31)))
     assert "T1" in acts
     assert not dict(exit_actions([ot], book(), C, t(day3, 12, 35), SESSIONS, date(2026, 12, 31)))  # old behaviour: too late
+
+
+def test_pilot_end_label_when_the_stored_deadline_is_already_clamped():
+    # reconcile stores min(3rd session, pilot end): bought Thu 17 Dec, the rule says Mon 21, stored Fri 18
+    trade = OpenTrade("T3", "XYZ", date(2026, 12, 17), FRI, 5_000)
+    assert exit_actions([trade], book(), C, t(FRI, 15, 30), SESSIONS, FRI) == [("T3", "pilot_end")]
+
+
+def test_a_normal_third_session_exit_on_the_last_day_is_a_time_limit():
+    trade = OpenTrade("T4", "XYZ", date(2026, 12, 16), FRI, 5_000)  # Wed, Thu, Fri: the rule ends on Friday anyway
+    assert exit_actions([trade], book(), C, t(FRI, 15, 30), SESSIONS, FRI) == [("T4", "time_limit")]
+
+
+def test_leftover_cash_does_not_buy_a_token_position():
+    from anchorline.risk import Proposal, check_entry
+    p = Proposal(ticker="NEW", score_total=88, trust=0.5, price=50.0, avg_dollar_volume=1e8, move_pct=1.0,
+                 event_type="guidance_raise")
+    now = t(date(2026, 12, 15), 10, 0)
+    tiny = check_entry(p, book(cash=10_300.0), C, now)  # $300 above a $10,000 floor: 6 of ~152 shares
+    assert not tiny.approved and "cash floor" in tiny.reasons[0] and "intended size" in tiny.reasons[0]
+    trimmed = check_entry(p, book(cash=16_000.0), C, now)  # room for 120 of ~152 shares: trimmed, still bought
+    assert trimmed.approved and 100 <= trimmed.qty < 152

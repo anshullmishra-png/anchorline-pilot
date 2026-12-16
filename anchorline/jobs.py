@@ -17,9 +17,20 @@ from .settings import settings
 from .timeutil import at_et, iso, now_et, now_utc
 
 
+def _budget_notice(e: Exception) -> None:
+    """The daily AI spend cap is a planned stop, not a failure: one notice a day, never an error."""
+    if db.claim(f"budget:{now_et().date()}"):
+        db.log_event("warn", "llm_budget", f"{e}: no new AI work today (exits, guards and reports continue)")
+
+
 def _step(results: dict, name: str, fn, *args):
+    from . import llm
+
     try:
         results[name] = fn(*args)
+    except llm.BudgetExceeded as e:  # not "ERROR": the run is healthy, it just has no AI budget left today
+        results[name] = f"skipped: {e}"
+        _budget_notice(e)
     except Exception as e:  # one failing step never blocks the others
         results[name] = f"ERROR {e.__class__.__name__}: {e}"
         db.log_event("error", f"step_{name}", f"{e}\n{traceback.format_exc()[-1500:]}")
@@ -108,8 +119,7 @@ def think_tick() -> dict:
         res["analyse"] = judge.analyse_candidates(alp, deadline)
     except llm.BudgetExceeded as e:
         res["budget"] = str(e)
-        if db.claim(f"budget:{now_et().date()}"):
-            db.log_event("warn", "llm_budget", f"{e}: no new analysis today (exits and reports continue)")
+        _budget_notice(e)
     except Exception as e:
         res["analyse"] = f"ERROR {e}"
         db.log_event("error", "step_analyse", str(e))
@@ -136,6 +146,7 @@ def analyse_tick(workers: int = 4) -> dict:
         res["analyse"] = judge.analyse_candidates(Alpaca(), deadline, workers=workers)
     except llm.BudgetExceeded as e:
         res["budget"] = str(e)
+        _budget_notice(e)
     except Exception as e:
         res["analyse"] = f"ERROR {e}"
         db.log_event("error", "step_analyse", str(e))
