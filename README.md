@@ -53,6 +53,7 @@ anchorline/
   report.py             daily email + all dashboard numbers
   llm.py  prompts.py    Gemini wrapper (cost log, budget cap) + versioned prompts
 tests/                  unit and integration tests (pytest; run in CI on every push)
+tests/golden/           golden scenarios + market simulator (scripted broker, AI and clock; no network)
 evals/                  model evals: email parsing, triage, prompt injection, end-to-end email flows
 scripts/                check_setup, setup_account, run_local, reset_db
 docs/build_plan.md      decision analysis, rubric and plan
@@ -71,6 +72,7 @@ docs/build_plan.md      decision analysis, rubric and plan
    python scripts/setup_account.py           # 1x margin, no shorting
    python -m pytest -q
    python evals/run_evals.py                 # every Critical case must pass
+   python scripts/simulate.py                # golden scenarios: a scripted week through the real jobs
    ```
 6. **Vercel:** use Add New Project and import this GitHub repo (framework: Other). Add every `.env` variable under Settings, then Environment Variables. Deploy, then set `PUBLIC_URL` to the deployment URL and redeploy.
 7. **Scheduler (primary): cron-job.org**, three jobs, each with header `Authorization: Bearer <CRON_SECRET>`:
@@ -81,6 +83,16 @@ docs/build_plan.md      decision analysis, rubric and plan
    cron-job.org waits at most 30 s and switches off jobs that keep failing, while think and analyse need up to
    about 55 s. With `?async=1` the call starts the job as its own Vercel run and answers within a few seconds.
 8. **Watchdog and backup scheduler (GitHub Actions):** in GitHub, open Settings, then Secrets and variables, then Actions. Add a **variable** `APP_URL` (your deployment URL, no trailing slash) and a **secret** `CRON_SECRET`, or with gh: `gh variable set APP_URL --body https://<your-app>.vercel.app` and `gh secret set CRON_SECRET`. Every 10 minutes `watchdog.yml` checks `/health`; only if a job has not checked in for 15 minutes does it start the backup loop (`cron.yml`) and email the investment head, so the two schedulers never run side by side while cron-job.org is healthy. Do not also copy `docs/cron-backup.workflow.yml`.
+
+## Golden scenarios (simulated weeks)
+
+`tests/golden/scenarios.json` holds about 70 scripted situations: simple wins and losses, stops and gaps, news the
+filters must drop, AI answers the code must overrule, broker errors, every risk limit, holidays, early closes and the
+pilot's last day. `scripts/simulate.py` replays each one through the real `think`, `analyse` and `fast` jobs with a
+simulated clock, broker and AI (no network, keys, real database or email), checks the outcome and writes
+`evals/results/golden_report.md`. A scenario marked `known_gap` describes correct behaviour the build does not have
+yet; CI expects it to fail until the gap is fixed. Add a scenario by copying a similar one and changing the story,
+prices or scripted AI answers; times are written as `D2 10:00` (10:00 US Eastern on the second day of the week).
 
 ## Shakedown (Wed 16 Dec, from 20:00 IST)
 
