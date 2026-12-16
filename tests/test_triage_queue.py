@@ -1,3 +1,4 @@
+import threading
 import time
 from datetime import timedelta
 
@@ -41,16 +42,19 @@ def test_parallel_analysis_wave_newest_first(monkeypatch, tmp_path):
     for i, h in enumerate([5, 4, 3, 2, 1]):
         _item(i, h, status="candidate")
     seen = []
+    # Proof of parallelism that does not depend on the machine's speed: each call waits until all three are
+    # running at once. Run one after another, the first call would wait out the timeout and the test fails.
+    # (A wall-clock limit used to flake on slow CI runners: 0.54 s against a 0.5 s limit.)
+    all_three_running = threading.Barrier(3, timeout=10)
 
     def fake_one(alp, c):
         seen.append(c["id"])
-        time.sleep(0.2)
+        all_three_running.wait()
+        time.sleep(0.15)  # the wave outlasts the budget's slack, so no second wave starts
         return "rejected"
     monkeypatch.setattr(judge, "analyse_one", fake_one)
-    t0 = time.time()
     stats = judge.analyse_candidates(None, time.time() + 0.6, per_call_seconds=0.5, workers=3)
-    assert stats["rejected"] == 3 and set(seen) == {"n4", "n3", "n2"}   # one wave: the three newest
-    assert time.time() - t0 < 0.5                                       # ran in parallel, not 0.6 s in series
+    assert stats["rejected"] == 3 and set(seen) == {"n4", "n3", "n2"}   # one parallel wave: the three newest
     left = {r["id"] for r in db.rows(db.news_items.select()) if r["status"] == "candidate"}
     assert left == {"n0", "n1"}
 
