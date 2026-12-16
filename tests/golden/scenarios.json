@@ -224,12 +224,12 @@
       "expect": {"trades": [{"ticker": "ACME", "status": "rejected", "stage": "score", "reason_has": "score 60 below minimum 65"}]}
     },
     {
-      "id": "G32", "category": "AI judgement checked by code", "title": "Off this week's watchlist, score 70",
-      "why": "Stocks outside the weekly theme need 75, not 65.",
+      "id": "G32", "category": "AI judgement checked by code", "title": "Off this week's watchlist, score 68",
+      "why": "Stocks outside the weekly theme need 70, not 65.",
       "watchlist": ["OTHR"],
       "market": {"ACME": {}},
-      "news": [{"headline": "Acme Industrial raises full-year revenue guidance to $4.2 billion", "at": "D1 10:00", "thesis": {"score": 70}}],
-      "expect": {"trades": [{"ticker": "ACME", "status": "rejected", "stage": "score", "reason_has": "needs 75"}]}
+      "news": [{"headline": "Acme Industrial raises full-year revenue guidance to $4.2 billion", "at": "D1 10:00", "thesis": {"score": 68}}],
+      "expect": {"trades": [{"ticker": "ACME", "status": "rejected", "stage": "score", "reason_has": "needs 70"}]}
     },
     {
       "id": "G33", "category": "AI judgement checked by code", "title": "Off the watchlist but strong enough (score 80)",
@@ -237,7 +237,7 @@
       "watchlist": ["OTHR"],
       "market": {"ACME": {}},
       "news": [{"headline": "Acme Industrial raises full-year revenue guidance to $4.2 billion", "at": "D1 10:00", "thesis": {"score": 80}}],
-      "expect": {"trades": [{"ticker": "ACME", "status": "closed", "reason_has": "off the watchlist; bar 75"}]}
+      "expect": {"trades": [{"ticker": "ACME", "status": "closed", "reason_has": "off the watchlist; bar 70"}]}
     },
     {
       "id": "G34", "category": "AI judgement checked by code", "title": "Second AI argues against and wins",
