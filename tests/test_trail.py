@@ -1,0 +1,37 @@
+from anchorline import views
+
+
+def _t(**kw):
+    base = {"id": "T1", "ticker": "ABC", "headline": "h", "source_name": "fiscal.ai", "published_at": "2026-12-17T14:00:00Z",
+            "created_at": "2026-12-17T14:05:00Z", "status": "rejected", "stage": None}
+    base.update(kw)
+    return base
+
+
+def test_rejected_at_score_marks_stop_and_greys_the_rest():
+    steps = views.trail(_t(stage="score", score_total=58, reject_reason="score 58 below minimum 65"), 65)
+    states = [s["state"] for s in steps]
+    assert states[:3] == ["done"] * 3 and states[3] == "stop" and set(states[4:]) == {"off"}
+    assert "58" in steps[3]["detail"] and steps[3]["tag"] == "AI"
+
+
+def test_bought_and_sold_is_all_done_with_tags_in_order():
+    steps = views.trail(_t(status="closed", stage="executed", score_total=80, submitted_at="2026-12-17T14:06:00Z",
+                           entry_filled_at="2026-12-17T14:07:00Z", entry_fill_px=10.0, qty=5,
+                           exit_filled_at="2026-12-18T15:00:00Z", exit_fill_px=10.8, exit_reason="take_profit", ret_pct=8.0), 65)
+    assert all(s["state"] == "done" for s in steps)
+    assert [s["tag"] for s in steps] == ["SOURCE", "AI", "CODE", "AI", "CODE", "AI", "CODE", "BROKER", "BROKER"]
+    assert "take profit" in steps[-1]["detail"]
+
+
+def test_open_position_waits_on_the_sale():
+    steps = views.trail(_t(status="open", entry_filled_at="2026-12-17T14:07:00Z", submitted_at="2026-12-17T14:06:00Z",
+                           exit_deadline="2026-12-21"), 65)
+    assert steps[-1]["state"] == "next" and "2026-12-21" in steps[-1]["detail"]
+
+
+def test_pick_trail_prefers_latest_bought():
+    g = {"trades": [_t(id="a", score_total=70, created_at="2026-12-17T15:00:00Z"),
+                    _t(id="b", entry_filled_at="2026-12-17T14:00:00Z")]}
+    assert views.pick_trail(g)["id"] == "b"
+    assert views.pick_trail({"trades": []}) is None

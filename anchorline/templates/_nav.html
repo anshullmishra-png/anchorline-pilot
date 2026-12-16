@@ -1,0 +1,7 @@
+{# Five groups in the main bar; the active group's own pages appear as a second row (see _subnav.html). #}
+{% set groups = [('today','/karthik','Today',['command']),
+                 ('trades','/karthik/desk','Trades',['desk','portfolio','performance']),
+                 ('rules','/karthik/risk','Rules',['risk','committee']),
+                 ('evidence','/karthik/intel','Evidence',['intel','audit']),
+                 ('system','/karthik/system','System',['system'])] %}
+<nav class="menu" aria-label="Main">{% for key, href, label, pages in groups %}{% set on = page in pages %}<a href="{{ link(href, w='pilot') if key == 'trades' else link(href) }}" class="{{ 'on' if on }}"{% if on %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>

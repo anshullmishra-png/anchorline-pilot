@@ -19,11 +19,9 @@
   <a class="logo" href="{{ link('/karthik') }}" aria-label="Anchorline overview">
     <svg viewBox="0 0 26 26" fill="none" stroke="#2BD982" stroke-width="2.2" stroke-linecap="round"><circle cx="13" cy="6" r="2.6"/><path d="M13 8.6V22M7 13h12M4.5 16.5c1.2 3.6 4.6 5.5 8.5 5.5s7.3-1.9 8.5-5.5"/></svg>
     Anchorline</a>
-  {% set menu = [('command','/karthik','Overview'),('desk','/karthik/desk','Trade ideas'),('portfolio','/karthik/portfolio','Holdings'),
-                 ('performance','/karthik/performance','Results'),('risk','/karthik/risk','Rules'),('intel','/karthik/intel','News'),
-                 ('committee','/karthik/committee','Emails'),('audit','/karthik/audit','Log'),('system','/karthik/system','System')] %}
-  <nav class="menu" aria-label="Main">{% for key, href, label in menu %}<a href="{{ link(href, w='pilot') if key == 'desk' else link(href) }}" class="{{ 'on' if page == key }}"{% if page == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+  {% include "_nav.html" %}
   <div class="tools">
+    <button type="button" class="thm" onclick="alTheme()" aria-label="Switch light or dark" title="Light / dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
     <button type="button" class="tour-btn" onclick="alTour()">Guide</button>
     <details class="vsw"><summary>Switch view</summary><div class="vsw-m" role="menu">
       <a href="{{ link('/karthik') }}" class="on" role="menuitem"><b>Investment head</b><span>Full picture: every trade, reason and cost</span></a>
@@ -44,6 +42,8 @@
     </div>
   </div>
 </div></header>
+{% include "_subnav.html" %}
+{% include "_tape.html" %}
 <div class="main">
   <main class="content" id="live">
   {% block body %}{% endblock %}

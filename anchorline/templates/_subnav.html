@@ -1,0 +1,5 @@
+{% set sub = {'desk':'trades','portfolio':'trades','performance':'trades','risk':'rules','committee':'rules','intel':'evidence','audit':'evidence'} %}
+{% set pages = {'trades':[('desk','/karthik/desk','Ideas, bought or not'),('portfolio','/karthik/portfolio','Holdings'),('performance','/karthik/performance','Results')],
+                'rules':[('risk','/karthik/risk','Safety rules'),('committee','/karthik/committee','Rule changes by email')],
+                'evidence':[('intel','/karthik/intel','News and filings'),('audit','/karthik/audit','Activity log')]} %}
+{% if page in sub %}<div class="subnav"><div class="wrap" role="navigation" aria-label="{{ sub[page]|capitalize }} pages">{% for key, href, label in pages[sub[page]] %}<a href="{{ link(href, w='pilot') if key == 'desk' else link(href) }}" class="{{ 'on' if page == key }}"{% if page == key %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</div></div>{% endif %}
