@@ -21,10 +21,10 @@
 <div class="panel" style="margin-bottom:14px">
   <div class="hd"><h3>Allocation</h3><div class="meta">each position vs the {{ c.max_position_pct|round(0)|int }}% single-stock limit</div></div>
   <div class="bd">
-    <div style="display:flex;height:28px;border:1px solid var(--line2);background:#ECE9E0;overflow:hidden">
+    <div style="display:flex;height:28px;border:1px solid var(--line2);background:var(--soft);overflow:hidden">
       {% set hues = ['#0E8A52','#8F9A93','#0E8A52','#7A5BC7','#A86A12','#3D7BE0','#C2557A','#5E9E3A'] %}
       {% for t in g.open %}<div title="{{ t.ticker }} {{ '%.1f'|format(t.weight_pct or 0) }}%" style="width:{{ t.weight_pct or 0 }}%;background:{{ hues[loop.index0 % 8] }};opacity:.85;display:grid;place-items:center;font:600 10px var(--mono);color:#FFFFFF;min-width:{{ '0' if not t.weight_pct else '2px' }}">{{ t.ticker if (t.weight_pct or 0) > 3 }}</div>{% endfor %}
-      <div style="flex:1;display:grid;place-items:center;font:500 10.5px var(--mono);color:var(--mute);background:repeating-linear-gradient(135deg,#ECE9E0,#ECE9E0 6px,#E3DFD4 6px,#E3DFD4 12px)">CASH {{ '%.1f'|format(a.cash_pct) }}%</div>
+      <div style="flex:1;display:grid;place-items:center;font:500 10.5px var(--mono);color:var(--mute);background:repeating-linear-gradient(135deg,var(--soft),var(--soft) 6px,var(--line2) 6px,var(--line2) 12px)">CASH {{ '%.1f'|format(a.cash_pct) }}%</div>
     </div>
     <div class="legend" style="margin-top:10px;flex-wrap:wrap">{% for t in g.open %}<span><i style="background:{{ hues[loop.index0 % 8] }};height:8px;width:8px"></i>{{ t.ticker }} {{ '%.1f'|format(t.weight_pct or 0) }}%</span>{% endfor %}</div>
   </div>

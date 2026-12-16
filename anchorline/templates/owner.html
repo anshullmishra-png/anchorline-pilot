@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#07110D">
 <meta charset="utf-8">
@@ -70,7 +70,7 @@
     <div class="glance">
       {% set done = [p.completed / p.target * 100, 100]|min %}
       <div class="gl-card">
-        <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" fill="none" stroke="#ECE9E0" stroke-width="10"/>
+        <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" fill="none" style="stroke:var(--soft)" stroke-width="10"/>
           <circle cx="50" cy="50" r="42" fill="none" stroke="#0E8A52" stroke-width="10" stroke-linecap="round" stroke-dasharray="{{ (done / 100 * 263.9)|round(1) }} 264" transform="rotate(-90 50 50)"/>
           <text x="50" y="49" text-anchor="middle" class="ring-n">{{ p.completed }}</text><text x="50" y="66" text-anchor="middle" class="ring-s">of {{ p.target }}</text></svg>
         <div><div class="gl-l">Trades completed</div><div class="gl-s">{{ p.open }} open now, {{ countdown.left_after_today }} trading day{{ '' if countdown.left_after_today == 1 else 's' }} left.</div></div>

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#07110D">
 <meta charset="utf-8">
@@ -76,7 +76,7 @@
     {% set inv = 100 - a.cash_pct %}
     <div class="trio">
       <div class="book center">
-        <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" fill="none" stroke="#ECE9E0" stroke-width="12"/>
+        <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" fill="none" style="stroke:var(--soft)" stroke-width="12"/>
           <circle cx="50" cy="50" r="42" fill="none" stroke="#0E8A52" stroke-width="12" stroke-dasharray="{{ (inv / 100 * 263.9)|round(1) }} 264" transform="rotate(-90 50 50)"/>
           <text x="50" y="50" text-anchor="middle" class="ring-n">{{ '%.0f'|format(a.cash_pct) }}%</text><text x="50" y="66" text-anchor="middle" class="ring-s">in cash</text></svg>
         <div class="gs">Invested {{ (now_val - a.cash * share)|money }}<br>Cash {{ (a.cash * share)|money }}</div>
