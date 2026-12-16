@@ -169,7 +169,6 @@
     {
       "id": "G25", "category": "AI screening", "title": "Daily AI spending cap reached",
       "why": "When the $10/day cap is hit, analysis stops quietly with one notice, while exits and reports carry on.",
-      "known_gap": "Screening is wrapped in the think job's generic error handler, so the cap shows up as a crash ('step_triage') on every think run (13 in 2 hours) and those runs are marked failed. The intended single 'llm_budget' notice is never logged.",
       "ai": {"budget_exceeded": true},
       "market": {"ACME": {}},
       "news": [{"headline": "Acme Industrial raises full-year revenue guidance to $4.2 billion", "at": "D1 10:00"}],
@@ -465,7 +464,6 @@
     {
       "id": "G72", "category": "Risk limits", "title": "Cash floor: 13 strong ideas at once",
       "why": "At least 10% stays in cash. The 12th buy is trimmed to fit and the 13th waits, then expires.",
-      "known_gap": "The cash floor holds, but there is no minimum position size. Limit orders reserve cash at the limit price and fill a little cheaper; the ~$300 freed is enough to buy the 13th idea as a 6-share (0.3%) position, which counts as one of the committee's 20 trades.",
       "rules": {"max_new_trades_per_day": 15},
       "bulk": {"count": 13, "prefix": "B", "at": "D1 10:00", "score": 88},
       "market": {},
@@ -566,7 +564,6 @@
     {
       "id": "G82", "category": "Calendar and pilot end", "title": "Bought Thursday, pilot ends Friday",
       "why": "Everything is sold by the last day of the pilot, even if 3 sessions have not passed, and the record says why.",
-      "known_gap": "The sale happens on time, but it is labelled 'time_limit' instead of 'pilot_end' (the deadline is already cut to the pilot's end when the buy fills, so the label check never sees the difference).",
       "market": {"ACME": {}},
       "news": [{"headline": "Acme Industrial raises full-year revenue guidance to $4.2 billion", "at": "D4 10:00"}],
       "expect": {"trades": [{"ticker": "ACME", "status": "closed", "exit_reason": "pilot_end", "exited_after": "D5 15:30", "exited_before": "D5 16:00"}],

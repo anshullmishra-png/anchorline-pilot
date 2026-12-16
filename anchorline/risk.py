@@ -44,6 +44,9 @@ class EntryDecision:
     reasons: list[str] = field(default_factory=list)
 
 
+MIN_SHARE_OF_INTENDED_SIZE = 0.25  # a buy trimmed by the cash floor must keep a quarter of its intended size
+
+
 def base_size_pct(score: int, cond: Conditions) -> float | None:
     if score < cond.min_score:
         return None
@@ -123,8 +126,15 @@ def check_entry(p: Proposal, book: Book, cond: Conditions, now: datetime,
 
     cash_floor = book.equity * cond.min_cash_pct / 100
     available = book.cash - book.pending_buy_notional - cash_floor
+    intended = qty
     if qty * p.price > available:
         qty = math.floor(max(available, 0) / p.price)
+        # leftover cash must not turn a full-size idea into a token trade (a 6-share position would still count
+        # as one of the committee's trades): below a quarter of the intended size, wait for cash instead
+        if qty < intended * MIN_SHARE_OF_INTENDED_SIZE:
+            return EntryDecision(False, reasons=[
+                f"not enough cash above the cash floor (room for {qty} of {intended} shares; "
+                f"under {MIN_SHARE_OF_INTENDED_SIZE:.0%} of the intended size)"])
     # absolute cap re-check (belt and braces)
     while qty > 0 and qty * p.price > book.equity * cond.max_position_pct / 100:
         qty -= 1
@@ -169,7 +179,11 @@ def exit_actions(open_trades: list[OpenTrade], book: Book, cond: Conditions, now
         elif kill:
             out.append((t.trade_id, "kill_switch"))
         elif now >= sweep_at or now.date() > dl:
-            out.append((t.trade_id, "pilot_end" if dl == pilot_end and t.deadline > pilot_end else "time_limit"))
+            # 'pilot_end' when the pilot's last day cut the hold short. The stored deadline is already clamped to
+            # the pilot's end when the buy fills, so compare with the holding rule itself.
+            by_rule = nth_session(sessions, t.entry_date, cond.max_hold_sessions)
+            cut_short = dl == pilot_end and (by_rule > pilot_end or t.deadline > pilot_end)
+            out.append((t.trade_id, "pilot_end" if cut_short else "time_limit"))
         elif t.market_value is not None and book.equity > 0 and \
                 t.market_value > book.equity * (cond.max_position_pct - 0.2) / 100:
             out.append((t.trade_id, "cap_guard"))
