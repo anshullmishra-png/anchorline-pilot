@@ -342,3 +342,22 @@ def test_slow_news_link_is_retried_before_rejecting(env, monkeypatch):
     assert not db.rows(db.trades.select())  # no rejection recorded on a first timeout
     n = db.one(db.news_items.select().where(db.news_items.c.id == "alp:9"))
     assert n["status"] == "candidate" and n["attempts"] == 1
+
+
+def test_idea_rejected_under_an_old_bar_is_rechecked_when_the_bar_drops(env, monkeypatch):
+    db.kv_set(f"theme:{weekly.week_key(MONDAY)}", {"theme": "Oil costs", "rationale": "x", "watchlist": ["BETA"]})
+    monkeypatch.setattr(weekly, "OFF_LIST_EXTRA_SCORE", 10)  # old bar 75; the fake thesis scores 68
+    _candidate("alp:20", "https://example.com/r", "h20")
+    judge.analyse_candidates(env, time.time() + 100)
+    old = db.rows(db.trades.select())[0]
+    assert old["status"] == "rejected" and old["stage"] == "score"
+    assert judge.recheck_after_bar_change() == 0  # still below 75: nothing to re-check
+
+    monkeypatch.setattr(weekly, "OFF_LIST_EXTRA_SCORE", 3)  # bar drops to 68
+    assert judge.recheck_after_bar_change() == 1
+    judge.analyse_candidates(env, time.time() + 100)
+    rows = {r["id"]: r for r in db.rows(db.trades.select())}
+    assert rows[old["id"]]["status"] == "superseded" and "re-checked" in rows[old["id"]]["reject_reason"]
+    new = [r for r in rows.values() if r["id"] != old["id"]]
+    assert len(new) == 1 and new[0]["status"] == "proposed"  # not blocked as a repeat story
+    assert judge.recheck_after_bar_change() == 0  # never loops

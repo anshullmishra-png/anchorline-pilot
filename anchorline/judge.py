@@ -172,6 +172,34 @@ def _reject(trade_id, r, ticker, stage, reason, **extra) -> None:
 REPEAT_STORY_HOURS = 6
 
 
+def recheck_after_bar_change() -> int:
+    """Re-queue fresh ideas that were rejected only on score and would clear today's bar.
+
+    When the bar is lowered (by the committee or by us), ideas already judged under the old bar are not
+    otherwise looked at again. Each such idea goes back through the whole pipeline (case, second AI, every
+    risk check); the old rejection is kept and marked superseded so the audit trail shows both.
+    """
+    _, cond = cmod.current()
+    wl = weekly.watchlist_now()
+    since = iso(now_utc() - timedelta(hours=MAX_AGE_HOURS))
+    T, N = db.trades.c, db.news_items.c
+    n = 0
+    for t in db.rows(select(T.id, T.ticker, T.news_id, T.score_total).where(
+            T.status == "rejected", T.stage == "score", T.score_total.is_not(None), T.published_at >= since)):
+        on_list = wl is not None and t["ticker"] in wl
+        bar = cond.min_score if on_list else min(100, cond.min_score + weekly.OFF_LIST_EXTRA_SCORE)
+        if t["score_total"] < bar:
+            continue
+        db.update_trade(t["id"], status="superseded",
+                        reject_reason=f"score {t['score_total']} was below the bar at the time; re-checked under "
+                                      f"today's bar of {bar}")
+        db.run(update(db.news_items).where(N.id == t["news_id"]).values(status="candidate", attempts=0))
+        db.log_event("info", "recheck", f"{t['ticker']}: score {t['score_total']} now clears the bar {bar}; "
+                     f"re-analysing (was {t['id']})")
+        n += 1
+    return n
+
+
 def new_trade_id(ticker: str) -> str:
     return f"T{now_et():%Y%m%d}-{ticker}-{uuid.uuid4().hex[:6]}"
 
@@ -183,6 +211,7 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
     # 0. the same company was already analysed from another story in the last few hours: skip the repeat
     since = iso(now_utc() - timedelta(hours=REPEAT_STORY_HOURS))
     earlier = db.one(select(db.trades.c.id).where(db.trades.c.ticker == ticker, db.trades.c.created_at >= since,
+                                                 db.trades.c.status != "superseded",
                                                  db.trades.c.stage.is_(None) | (db.trades.c.stage != "precheck")).limit(1))
     if ticker and earlier:
         _reject(tid, r, ticker, "precheck", f"repeat story: {ticker} was already analysed from other news in the "
