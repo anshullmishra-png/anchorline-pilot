@@ -78,7 +78,7 @@
   var snaps={{ g.curve|tojson_safe }};
   function $(i){return document.getElementById(i);}
   function money(v){return (v>=0?'+$':'−$')+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
-  function card(t,v,s,cls){return '<div style="background:var(--soft);border-radius:12px;padding:12px 14px"><div class="mute" style="font-size:13px">'+t+'</div><div class="mono '+(cls||'')+'" style="font-size:18px">'+v+'</div><div class="ink2" style="font-size:12px">'+s+'</div></div>';}
+  function card(t,v,s,cls){return '<div style="background:var(--soft);border-radius:6px;padding:12px 14px"><div class="mute" style="font-size:13px">'+t+'</div><div class="mono '+(cls||'')+'" style="font-size:18px">'+v+'</div><div class="ink2" style="font-size:12px">'+s+'</div></div>';}
   function run(){
     var sc=+$('s-score').value,ca=+$('s-cash').value,sz=+$('s-size').value,dy=+$('s-day').value,to=+$('s-tot').value;
     $('v-score').textContent=sc;$('v-cash').textContent=ca+'%';$('v-size').textContent=sz.toFixed(2)+'×';$('v-day').textContent='−'+dy+'%';$('v-tot').textContent='−'+to+'%';

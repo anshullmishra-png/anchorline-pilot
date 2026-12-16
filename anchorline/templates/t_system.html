@@ -60,8 +60,8 @@
 window.addEventListener('DOMContentLoaded',function(){
   if(!alChartDefaults())return;
   var J={{ jobs[:150]|reverse|list|map(attribute='secs')|list|tojson_safe }},N={{ jobs[:150]|reverse|list|map(attribute='job')|list|tojson }},L={{ jobs[:150]|reverse|list|map(attribute='finished_at')|list|tojson_safe }},OK={{ jobs[:150]|reverse|list|map(attribute='ok')|list|tojson_safe }};
-  var col={fast:'#8C99AA',analyse:'#1F4FD8',think:'#0E8A5C'};
-  new Chart(document.getElementById('jd'),{type:'bar',data:{labels:L.map(function(x){return (x||'').slice(11,16)+' UTC';}),datasets:[{data:J,backgroundColor:J.map(function(_,i){return OK[i]?(col[N[i]]||'#7C8898'):'#C4382E';})}]},
+  var col={fast:'#8F9A93',analyse:'#0E8A52',think:'#0E8A52'};
+  new Chart(document.getElementById('jd'),{type:'bar',data:{labels:L.map(function(x){return (x||'').slice(11,16)+' UTC';}),datasets:[{data:J,backgroundColor:J.map(function(_,i){return OK[i]?(col[N[i]]||'#7E8A83'):'#C4382E';})}]},
     options:{maintainAspectRatio:false,plugins:{legend:{display:false},tooltip:{callbacks:{label:function(c){return ' '+N[c.dataIndex]+': '+(c.raw||0).toFixed(1)+'s'+(OK[c.dataIndex]?'':' (error)');}}}},scales:{x:{grid:{display:false},ticks:{maxTicksLimit:10,maxRotation:0}},y:{suggestedMax:50,ticks:{callback:function(v){return v+'s';}}}}}});
 });
 </script>

@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="en">
 <head>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#0B1F3A">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#07110D">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Owner summary · Anchorline</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 {% include "_ov_css.html" %}
 </head>
 <body>
@@ -70,8 +70,8 @@
     <div class="glance">
       {% set done = [p.completed / p.target * 100, 100]|min %}
       <div class="gl-card">
-        <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" fill="none" stroke="#EEF1F5" stroke-width="10"/>
-          <circle cx="50" cy="50" r="42" fill="none" stroke="#1F4FD8" stroke-width="10" stroke-linecap="round" stroke-dasharray="{{ (done / 100 * 263.9)|round(1) }} 264" transform="rotate(-90 50 50)"/>
+        <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" fill="none" stroke="#ECE9E0" stroke-width="10"/>
+          <circle cx="50" cy="50" r="42" fill="none" stroke="#0E8A52" stroke-width="10" stroke-linecap="round" stroke-dasharray="{{ (done / 100 * 263.9)|round(1) }} 264" transform="rotate(-90 50 50)"/>
           <text x="50" y="49" text-anchor="middle" class="ring-n">{{ p.completed }}</text><text x="50" y="66" text-anchor="middle" class="ring-s">of {{ p.target }}</text></svg>
         <div><div class="gl-l">Trades completed</div><div class="gl-s">{{ p.open }} open now, {{ countdown.left_after_today }} trading day{{ '' if countdown.left_after_today == 1 else 's' }} left.</div></div>
       </div>

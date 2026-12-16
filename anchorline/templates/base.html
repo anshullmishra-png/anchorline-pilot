@@ -1,16 +1,16 @@
 <!doctype html>
 <html lang="en">
 <head>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#0B1F3A">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#07110D">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Anchorline Pilot{% endblock %}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#F3F5F8;--card:#fff;--ink:#0F1B2A;--muted:#5B6879;--line:#DFE4EA;--accent:#1F4FD8;--good:#0E8A5C;--bad:#C4382E;--warn:#A86A12;--chip:#EEF1F5;
-  --navy:#0B1F3A;--navy2:#132B4D;--navy3:#1D3A63;--signal:#FFC23D;--foam:#C9D8EE;
-  --display:"Bricolage Grotesque","Instrument Sans",system-ui,sans-serif;--body:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
+:root{--bg:#F3F1EA;--card:#fff;--ink:#0E1712;--muted:#5E6C64;--line:#DCD6CA;--accent:#0E8A52;--good:#0E8A52;--bad:#C4382E;--warn:#A86A12;--chip:#ECE9E0;
+  --navy:#07110D;--navy2:#0E1C16;--navy3:#17291F;--signal:#2BD982;--foam:#B9CCC2;
+  --display:"Inter Tight","Inter",system-ui,sans-serif;--body:"Instrument Sans",system-ui,-apple-system,"Segoe UI",sans-serif}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--body);font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased}
 :focus-visible{outline:2px solid var(--signal);outline-offset:2px;border-radius:4px}
@@ -18,7 +18,7 @@ header{background:radial-gradient(900px 340px at 85% -20%,var(--navy3),transpare
 header .top{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;justify-content:space-between;min-height:64px}
 header .logo{display:flex;align-items:center;gap:10px;font:700 19px var(--display);color:#fff;text-decoration:none}
 header .logo svg{width:26px;height:26px}
-nav{display:flex;gap:4px;background:rgba(255,255,255,.07);border-radius:12px;padding:4px;flex-wrap:wrap}
+nav{display:flex;gap:4px;background:rgba(255,255,255,.07);border-radius:6px;padding:4px;flex-wrap:wrap}
 nav a{color:var(--foam);text-decoration:none;font-weight:500;padding:7px 14px;border-radius:9px;font-size:14.5px}
 nav a:hover{color:#fff;background:rgba(255,255,255,.08)}
 nav a.on{background:#fff;color:var(--navy)}
@@ -27,11 +27,11 @@ header .note{color:var(--foam)}
 .wrap{max-width:1180px;margin:0 auto;padding:0 24px}
 main.wrap{padding-top:26px;padding-bottom:48px}
 .note{color:var(--muted);font-size:14px}
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0;margin:0 0 22px;background:var(--card);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0;margin:0 0 22px;background:var(--card);border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .kpi{padding:18px 20px;border-right:1px solid var(--line)}
 .kpi:last-child{border-right:0}
 .kpi .l{font-size:13.5px;color:var(--muted)}.kpi .v{font:700 26px var(--display);letter-spacing:-.02em;margin-top:4px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px 24px;margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:22px 24px;margin:0 0 20px}
 .card h2{font:700 21px var(--display);letter-spacing:-.015em;margin:0 0 12px}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:14.5px}
@@ -41,7 +41,7 @@ th{color:var(--muted);font-weight:500;white-space:nowrap;font-size:13.5px}
 .pos{color:var(--good)}.neg{color:var(--bad)}.warn{color:var(--warn)}
 .chip{display:inline-block;background:var(--chip);border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:600}
 details summary{cursor:pointer;color:var(--accent);font-weight:500}
-blockquote{margin:8px 0;padding:10px 14px;border-left:3px solid var(--accent);background:#E8EEFC;border-radius:0 10px 10px 0}
+blockquote{margin:8px 0;padding:10px 14px;border-left:3px solid var(--accent);background:#E1F1E8;border-radius:0 10px 10px 0}
 a{color:var(--accent)}
 .big{font:800 clamp(40px,5vw,58px)/1 var(--display);letter-spacing:-.04em}
 canvas{max-height:280px}
@@ -51,7 +51,7 @@ canvas{max-height:280px}
 <body>
 <header><div class="wrap">
   <div class="top">
-    <a class="logo" href="/{{ tok }}"><svg viewBox="0 0 26 26" fill="none" stroke="#FFC23D" stroke-width="2.2" stroke-linecap="round"><circle cx="13" cy="6" r="2.6"/><path d="M13 8.6V22M7 13h12M4.5 16.5c1.2 3.6 4.6 5.5 8.5 5.5s7.3-1.9 8.5-5.5"/></svg>Anchorline</a>
+    <a class="logo" href="/{{ tok }}"><svg viewBox="0 0 26 26" fill="none" stroke="#2BD982" stroke-width="2.2" stroke-linecap="round"><circle cx="13" cy="6" r="2.6"/><path d="M13 8.6V22M7 13h12M4.5 16.5c1.2 3.6 4.6 5.5 8.5 5.5s7.3-1.9 8.5-5.5"/></svg>Anchorline</a>
     <nav aria-label="Views">{% set here = request.url.path if request is defined else '' %}<a href="/karthik{{ tok }}">Investment head</a><a href="/family/07{{ tok }}" class="{{ 'on' if here.startswith('/family') }}">Family view</a><a href="/owner{{ tok }}" class="{{ 'on' if here.startswith('/owner') }}">Owner summary</a></nav>
   </div>
   <h1>{% block heading %}Anchorline Capital pilot{% endblock %}</h1>

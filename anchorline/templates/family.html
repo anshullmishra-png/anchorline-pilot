@@ -1,12 +1,12 @@
 <!doctype html>
 <html lang="en">
 <head>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#0B1F3A">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><meta name="theme-color" content="#07110D">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{ fam.name }} · Anchorline</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,600;12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700;800&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 {% include "_ov_css.html" %}
 </head>
 <body>
@@ -38,17 +38,17 @@
         <svg viewBox="0 0 320 350">
           <defs>
             <clipPath id="jar"><rect x="46" y="50" width="228" height="268" rx="40"/></clipPath>
-            <linearGradient id="liq" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#FFD66B"/><stop offset="1" stop-color="#E9A21B"/></linearGradient>
+            <linearGradient id="liq" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#6FE7A8"/><stop offset="1" stop-color="#E9A21B"/></linearGradient>
           </defs>
           <rect x="46" y="50" width="228" height="268" rx="40" fill="rgba(255,255,255,.04)"/>
           <g clip-path="url(#jar)">
             <g class="fill" style="--ly:{{ ly }}px">
-              <path class="wave w2" d="M0,8 C40,0 80,0 120,8 S200,16 240,8 S320,0 360,8 S440,16 480,8 S560,0 600,8 S680,16 720,8 V400 H0 Z" fill="#FFE29A" fill-opacity=".55"/>
+              <path class="wave w2" d="M0,8 C40,0 80,0 120,8 S200,16 240,8 S320,0 360,8 S440,16 480,8 S560,0 600,8 S680,16 720,8 V400 H0 Z" fill="#9FF0C6" fill-opacity=".55"/>
               <path class="wave w1" d="M0,10 C40,2 80,2 120,10 S200,18 240,10 S320,2 360,10 S440,18 480,10 S560,2 600,10 S680,18 720,10 V400 H0 Z" fill="url(#liq)"/>
             </g>
           </g>
-          <rect x="46" y="50" width="228" height="268" rx="40" fill="none" stroke="rgba(201,216,238,.55)" stroke-width="3"/>
-          <rect x="96" y="30" width="128" height="18" rx="7" fill="none" stroke="rgba(201,216,238,.55)" stroke-width="3"/>
+          <rect x="46" y="50" width="228" height="268" rx="40" fill="none" stroke="rgba(185,204,194,.55)" stroke-width="3"/>
+          <rect x="96" y="30" width="128" height="18" rx="7" fill="none" stroke="rgba(185,204,194,.55)" stroke-width="3"/>
           <line x1="34" x2="286" y1="184" y2="184" stroke="#fff" stroke-width="2" stroke-dasharray="6 6" opacity=".8"/>
           <text x="40" y="176" class="jar-l">Started with {{ start_val|money }}</text>
         </svg>
@@ -76,8 +76,8 @@
     {% set inv = 100 - a.cash_pct %}
     <div class="trio">
       <div class="book center">
-        <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" fill="none" stroke="#EEF1F5" stroke-width="12"/>
-          <circle cx="50" cy="50" r="42" fill="none" stroke="#0E8A5C" stroke-width="12" stroke-dasharray="{{ (inv / 100 * 263.9)|round(1) }} 264" transform="rotate(-90 50 50)"/>
+        <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" fill="none" stroke="#ECE9E0" stroke-width="12"/>
+          <circle cx="50" cy="50" r="42" fill="none" stroke="#0E8A52" stroke-width="12" stroke-dasharray="{{ (inv / 100 * 263.9)|round(1) }} 264" transform="rotate(-90 50 50)"/>
           <text x="50" y="50" text-anchor="middle" class="ring-n">{{ '%.0f'|format(a.cash_pct) }}%</text><text x="50" y="66" text-anchor="middle" class="ring-s">in cash</text></svg>
         <div class="gs">Invested {{ (now_val - a.cash * share)|money }}<br>Cash {{ (a.cash * share)|money }}</div>
       </div>

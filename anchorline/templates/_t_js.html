@@ -80,15 +80,15 @@
   // ---- charts ----
   window.alChartDefaults=function(){
     if(!window.Chart)return false;
-    Chart.defaults.color='#7C8898';Chart.defaults.font.family='"IBM Plex Sans",system-ui,sans-serif';Chart.defaults.font.size=10.5;
+    Chart.defaults.color='#7E8A83';Chart.defaults.font.family='"IBM Plex Sans",system-ui,sans-serif';Chart.defaults.font.size=10.5;
     Chart.defaults.borderColor='rgba(15,27,42,.08)';
-    Chart.defaults.plugins.tooltip.backgroundColor='#FFFFFF';Chart.defaults.plugins.tooltip.borderColor='#1F4FD8';Chart.defaults.plugins.tooltip.borderWidth=1;
-    Chart.defaults.plugins.tooltip.titleColor='#0F1B2A';Chart.defaults.plugins.tooltip.bodyColor='#4F5D6E';Chart.defaults.plugins.tooltip.padding=10;
+    Chart.defaults.plugins.tooltip.backgroundColor='#FFFFFF';Chart.defaults.plugins.tooltip.borderColor='#0E8A52';Chart.defaults.plugins.tooltip.borderWidth=1;
+    Chart.defaults.plugins.tooltip.titleColor='#0E1712';Chart.defaults.plugins.tooltip.bodyColor='#44524A';Chart.defaults.plugins.tooltip.padding=10;
     Chart.defaults.plugins.tooltip.titleFont={family:'"IBM Plex Sans",system-ui,sans-serif',size:11,weight:'600'};
     return true;
   };
   window.alCrosshair={id:'xh',afterDraw:function(ch){var t=ch.tooltip;if(!t||!t._active||!t._active.length)return;
-    var x=t._active[0].element.x,ctx=ch.ctx,a=ch.chartArea;ctx.save();ctx.strokeStyle='rgba(31,79,216,.45)';ctx.setLineDash([3,3]);
+    var x=t._active[0].element.x,ctx=ch.ctx,a=ch.chartArea;ctx.save();ctx.strokeStyle='rgba(14,138,82,.45)';ctx.setLineDash([3,3]);
     ctx.beginPath();ctx.moveTo(x,a.top);ctx.lineTo(x,a.bottom);ctx.stroke();ctx.restore();}};
   window.alMoney=function(v){return '$'+Number(v).toLocaleString('en-US',{maximumFractionDigits:0});};
 })();

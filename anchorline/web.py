@@ -149,7 +149,7 @@ def _data():
     return gather(since_hours=24)
 
 
-FAVICON_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#0B1F3A"/><g fill="none" stroke="#FFC23D" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="15" r="5.2"/><path d="M32 20.2V52M21 31h22M12 40c2.6 8 10 12.5 20 12.5S49.4 48 52 40"/></g></svg>')
+FAVICON_SVG = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="15" fill="#07110D"/><g fill="none" stroke="#2BD982" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="32" cy="15" r="5.2"/><path d="M32 20.2V52M21 31h22M12 40c2.6 8 10 12.5 20 12.5S49.4 48 52 40"/></g></svg>')
 
 
 @app.get("/favicon.svg", include_in_schema=False)
