@@ -35,3 +35,10 @@ def test_pick_trail_prefers_latest_bought():
                     _t(id="b", entry_filled_at="2026-12-17T14:00:00Z")]}
     assert views.pick_trail(g)["id"] == "b"
     assert views.pick_trail({"trades": []}) is None
+
+
+def test_christmas_is_not_a_session():
+    from datetime import date
+    from anchorline.timeutil import weekday_sessions
+    s = weekday_sessions(date(2026, 12, 16), date(2026, 12, 31))
+    assert date(2026, 12, 25) not in s and len(s) == 11

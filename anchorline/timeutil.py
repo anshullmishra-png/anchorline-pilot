@@ -55,10 +55,14 @@ def et_day_start_utc_iso(d: date) -> str:
     return iso(datetime.combine(d, time(0, 0), tzinfo=ET))
 
 
+# NYSE full-day closures that fall on weekdays near the pilot (the broker's clock is still the authority for trading)
+MARKET_HOLIDAYS = {date(2026, 11, 26), date(2026, 12, 25), date(2027, 1, 1), date(2027, 1, 18)}
+
+
 def weekday_sessions(start: date, end: date) -> list[date]:
     out, d = [], start
     while d <= end:
-        if d.weekday() < 5:
+        if d.weekday() < 5 and d not in MARKET_HOLIDAYS:
             out.append(d)
         d += timedelta(days=1)
     return out
