@@ -53,6 +53,25 @@
 </section>
 
 <main class="wrap">
+  {% from "_trail.html" import trail_list %}
+  <section class="sec" aria-labelledby="trail-h">
+    <div class="sh"><h2 id="trail-h">{{ 'Latest trade, traced to its source' if trail_t and trail_t.entry_filled_at else 'Latest idea, traced to its source' }}</h2>{% if trail_t %}<a href="{{ link('/karthik/idea/' ~ trail_t.id) }}">Open the full memo</a>{% endif %}</div>
+    <p class="sp">Every step is dated and tagged with who decided it: the news source, the AI, plain code, or the broker. Nothing is bought unless every step passes.</p>
+    <div class="trailbox">
+      <div class="tcard">
+        {% if trail_t %}
+        <div class="hd2"><span class="ey">{{ 'Bought' if trail_t.entry_filled_at else ('Passed on' if trail_t.status in ('rejected','error') else 'In progress') }} · {{ trail_t.id }}</span>{% if trail_t.score_total is not none %}<span class="mono" style="font-size:13px">{{ trail_t.score_total }}/100</span>{% endif %}</div>
+        <h3><span class="mono">{{ trail_t.ticker }}</span>{% if trail_t.company %} <span style="font-weight:500;color:var(--ink2)">{{ trail_t.company }}</span>{% endif %}</h3>
+        <p class="sub">{{ trail_t.headline|truncate(160) }}</p>
+        {{ trail_list(trail, trail_t) }}
+        {% else %}
+        <div class="empty"><b>No idea has reached the AI yet</b>The first story that passes the quick screen will appear here as a dated chain, from the article to the broker.</div>
+        {% endif %}
+      </div>
+      {% include "_pulse.html" %}
+    </div>
+  </section>
+
   <section class="sec" aria-labelledby="flow-h">
     <div class="sh"><h2 id="flow-h">How a trade happens</h2>
       <div class="seg" role="group" aria-label="Time period">{% for k, lab in [('24h','24 hours'),('72h','3 days'),('pilot','Whole pilot')] %}<a href="{{ link('/karthik', w=k) }}" class="{{ 'on' if w == k }}">{{ lab }}</a>{% endfor %}</div></div>

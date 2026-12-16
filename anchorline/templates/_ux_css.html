@@ -1,0 +1,130 @@
+<style>
+/* Shared by the overview sheet and the detail sheet: today tape, grouped nav, evidence trail, live pulse,
+   quiet states, ledger numerals and the dark/light switch. Display only. */
+.mono,td.n,.kv dd,.tape,.pulse .t,.trail .when,.trail .tag{font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;font-variant-numeric:tabular-nums}
+
+.tape .wrap,.subnav .wrap{max-width:1240px;margin:0 auto;padding-left:28px;padding-right:28px}
+@media (max-width:640px){.tape .wrap,.subnav .wrap{padding-left:18px;padding-right:18px}}
+/* today tape: one thin ledger line under the nav on every investment-head page */
+.tape{background:#0A1510;border-bottom:1px solid rgba(255,255,255,.06);color:#8FA197;font-size:11.5px;letter-spacing:.04em}
+.tape .wrap{display:flex;align-items:center;gap:22px;min-height:34px;overflow-x:auto;scrollbar-width:none;white-space:nowrap}
+.tape .wrap::-webkit-scrollbar{display:none}
+.tape b{color:#E8F1EC;font-weight:600}
+.tape .lab{color:#2BD982;text-transform:uppercase;letter-spacing:.14em;font-weight:600}
+.tape .sep{width:1px;height:12px;background:rgba(255,255,255,.12)}
+.tape a{color:#B9CCC2;text-decoration:underline;text-decoration-color:rgba(185,204,194,.35);text-underline-offset:3px}
+.tape .up{color:#4FE39A}.tape .dn{color:#FF8E7E}
+.tape .nx{margin-left:auto;display:flex;align-items:center;gap:8px}
+.tape .nx i{width:6px;height:6px;border-radius:50%;background:#2BD982;box-shadow:0 0 0 0 rgba(43,217,130,.6);animation:ping 2s infinite}
+@keyframes ping{0%{box-shadow:0 0 0 0 rgba(43,217,130,.55)}80%,100%{box-shadow:0 0 0 7px rgba(43,217,130,0)}}
+
+/* grouped navigation: five groups, the active group's pages as a second row */
+.subnav{background:var(--navy,#07110D);border-bottom:1px solid rgba(255,255,255,.06)}
+.subnav .wrap{display:flex;gap:4px;padding-top:10px;padding-bottom:0}
+.subnav a{color:#8FA197;font-size:13px;font-weight:500;padding:7px 12px 9px;border-bottom:2px solid transparent;text-decoration:none}
+.subnav a:hover{color:#fff}
+.subnav a.on{color:#fff;border-bottom-color:#2BD982}
+
+/* evidence trail */
+.trailbox{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:18px}
+@media (max-width:980px){.trailbox{grid-template-columns:1fr}}
+.tcard{background:var(--card,var(--panel,#fff));border:1px solid var(--line);border-radius:6px;padding:22px 24px}
+.tcard .hd2{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:4px}
+.tcard .ey{font:600 11px/1.4 "IBM Plex Mono",monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--blue,var(--green))}
+.tcard h3{font:700 24px/1.15 var(--display);letter-spacing:-.02em;margin:6px 0 4px}
+.tcard .sub{color:var(--ink2);margin:0 0 16px;font-size:14.5px}
+.trail{list-style:none;margin:0;padding:0;position:relative}
+.trail li{position:relative;display:grid;grid-template-columns:22px 74px minmax(0,1fr);gap:4px 12px;padding:0 0 16px}
+.trail li:before{content:"";position:absolute;left:10px;top:16px;bottom:-2px;width:2px;background:var(--line)}
+.trail li:last-child:before{display:none}
+.trail li.done:before{background:#2BD982}
+.trail .dot{width:12px;height:12px;border-radius:50%;margin:4px 0 0 5px;border:2px solid var(--mute);background:var(--card,#fff);position:relative;z-index:1}
+.trail li.done .dot{background:#2BD982;border-color:#2BD982}
+.trail li.stop .dot{background:var(--down,var(--red));border-color:var(--down,var(--red))}
+.trail li.next .dot{border-color:#2BD982;animation:ping 2s infinite}
+.trail li.off .dot{border-style:dashed;opacity:.6}
+.trail .tag{font-size:10.5px;letter-spacing:.1em;font-weight:600;padding:3px 0;align-self:start;text-align:center;border-radius:3px;border:1px solid}
+.trail .tag.SOURCE{color:#8A6A1F;border-color:#E3D3A8;background:#FBF5E6}
+.trail .tag.AI{color:#0E8A52;border-color:#B5E3CA;background:#EAF7F0}
+.trail .tag.CODE{color:#3D4A43;border-color:#CFD5D1;background:#F1F3F1}
+.trail .tag.BROKER{color:#7A4A12;border-color:#E8CDA8;background:#FCF1DD}
+.trail .tx b{font-weight:600;font-size:14.5px}
+.trail .tx .when{color:var(--mute);font-size:11.5px;margin-left:8px}
+.trail .tx p{margin:2px 0 0;color:var(--ink2);font-size:13.5px;line-height:1.5}
+.trail li.off .tx{opacity:.5}
+.trail li.stop .tx b{color:var(--down,var(--red))}
+.trail .tx a{font-size:13px}
+
+.c4 .trail li{grid-template-columns:22px minmax(0,1fr)}.c4 .trail .tag{grid-column:2;justify-self:start;padding:2px 8px}.c4 .trail .tx{grid-column:2}
+/* live pulse */
+.pulse{list-style:none;margin:0;padding:0}
+.pulse li{display:grid;grid-template-columns:46px 10px minmax(0,1fr);gap:10px;align-items:baseline;padding:9px 0;border-top:1px solid var(--line2,var(--soft))}
+.pulse li:first-child{border-top:0}
+.pulse .t{color:var(--mute);font-size:12px}
+.pulse .k{width:7px;height:7px;border-radius:50%;background:var(--mute)}
+.pulse .k.ai{background:#2BD982}.pulse .k.src{background:#C9A24B}.pulse .k.brk{background:#D98A2B}.pulse .k.code{background:#6B7A72}.pulse .k.mail{background:#7FB0D7}
+.pulse li.new{animation:fadein .8s ease}
+@keyframes fadein{from{background:rgba(43,217,130,.14)}to{background:transparent}}
+.nextchk{display:flex;align-items:center;gap:10px;margin:14px 0 0;padding:10px 12px;background:var(--soft);border-radius:6px;font-size:13px;color:var(--ink2)}
+.nextchk b{font-family:"IBM Plex Mono",monospace;color:var(--ink)}
+
+/* quiet states: an empty panel explains itself instead of looking broken */
+.empty{padding:30px 22px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:6px;background:repeating-linear-gradient(135deg,transparent 0 10px,rgba(0,0,0,.015) 10px 20px)}
+td.empty{border:0;background:none}
+.empty b{display:block;color:var(--ink);font-weight:600;margin-bottom:4px;font-size:15px}
+.empty .ql{display:block;margin-top:10px;font:12px/1.5 "IBM Plex Mono",monospace;color:var(--ink2)}
+.drop .empty{border:0;background:none}
+
+/* number changes: a brief flash when a live value updates */
+.flash{animation:flash 1.2s ease}
+@keyframes flash{0%{background:rgba(43,217,130,.25)}100%{background:transparent}}
+
+/* dark/light switch */
+.thm{background:transparent;border:1px solid rgba(255,255,255,.18);color:#B9CCC2;border-radius:6px;width:34px;height:34px;display:grid;place-items:center;cursor:pointer}
+.thm:hover{color:#fff;border-color:rgba(255,255,255,.4)}
+.thm svg{width:16px;height:16px}
+html[data-theme=dark]{color-scheme:dark;
+  --bg:#0B1410;--paper:#0B1410;--bg2:#101C16;--panel:#101C16;--card:#101C16;--soft:#15241C;--line:#22342A;--line2:#1A2A21;
+  --ink:#E6EEE9;--ink2:#A9B8AF;--mute:#7C8C83;
+  --gold-a:#12301F;--green-a:#12301F;--up-soft:#12301F;--blue-soft:#12301F;--cyan-a:#15241C;--red-a:#3A1A17;--down-soft:#3A1A17;--amber-a:#33260F;--amber-soft:#33260F;
+  --green:#4FE39A;--gold:#4FE39A;--blue:#4FE39A;--up:#4FE39A;--red:#FF8E7E;--down:#FF8E7E;--amber:#F0B860}
+html[data-theme=dark] body{background:var(--bg)}
+html[data-theme=dark] .panel,html[data-theme=dark] .stat,html[data-theme=dark] .strip,html[data-theme=dark] .card,
+html[data-theme=dark] .book,html[data-theme=dark] .lim,html[data-theme=dark] table,html[data-theme=dark] .tcard{background:var(--panel);color:var(--ink)}
+html[data-theme=dark] .trail .tag.SOURCE{background:#2A2312;border-color:#4A3D1E;color:#E3C77A}
+html[data-theme=dark] .trail .tag.AI{background:#10291C;border-color:#1F5236;color:#4FE39A}
+html[data-theme=dark] .trail .tag.CODE{background:#18221D;border-color:#2E3B34;color:#B9C7BF}
+html[data-theme=dark] .trail .tag.BROKER{background:#2D2010;border-color:#4E3818;color:#F0B860}
+html[data-theme=dark] .empty{background:none}
+html[data-theme=dark] .ph1{border-bottom:1px solid var(--line)}
+
+/* phones */
+@media (max-width:640px){
+  .trail li{grid-template-columns:18px 62px minmax(0,1fr);gap:4px 8px}
+  .tcard{padding:18px 16px}
+  .tape .wrap{gap:14px}
+  .subnav .wrap{overflow-x:auto;scrollbar-width:none}
+}
+</style>
+<script>
+/* light/dark: remembered per browser when storage works; storage can throw, so every access is guarded */
+(function(){try{var t=localStorage.getItem('al-theme');if(t)document.documentElement.setAttribute('data-theme',t);}catch(e){}})();
+function alTheme(){var h=document.documentElement,n=h.getAttribute('data-theme')==='dark'?'light':'dark';h.setAttribute('data-theme',n);try{localStorage.setItem('al-theme',n);}catch(e){}}
+document.addEventListener('DOMContentLoaded',function(){
+  function dur(ms){var s=Math.max(0,Math.round(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?(h+'h '+m+'m'):(m+'m '+('0'+s%60).slice(-2)+'s');}
+  var nx=document.getElementById('nx'),nxt=document.getElementById('nx-t'),nxc=document.getElementById('nx-c');
+  var nextChk=nx&&nx.dataset.next?Date.parse(nx.dataset.next):null,open=nx&&nx.dataset.open==='1',nOpen=nx&&nx.dataset.nextOpen?Date.parse(nx.dataset.nextOpen):null;
+  function tick(){var now=Date.now(),txt;
+    if(nextChk){var d=nextChk-now;while(d<0)d+=180000;txt=dur(d);}else txt='soon';
+    if(nxt)nxt.textContent=(open?'Market open · ':(nOpen?'Market opens in '+dur(nOpen-now)+' · ':''))+'next news check '+txt;
+    if(nxc)nxc.textContent=txt;}
+  tick();setInterval(tick,1000);
+  /* quiet states: every empty panel says why it is empty and when that changes */
+  var ql=(open?'Market open now':(nOpen?'US market closed · opens in '+dur(nOpen-Date.now())+' (8 pm IST)':'US market closed'))+' · the news job runs every 3 min';
+  document.querySelectorAll('.empty').forEach(function(el){if(el.closest('.drop')||el.tagName==='TD'||el.querySelector('.ql'))return;var s=document.createElement('span');s.className='ql';s.textContent=ql;el.appendChild(s);});
+  /* flash numbers that changed since the last visit to this page */
+  try{var key='al-v:'+location.pathname,old=JSON.parse(sessionStorage.getItem(key)||'{}'),cur={};
+    document.querySelectorAll('.stat .v,.tape b,.score dd,.kpi .v').forEach(function(el,i){var k=i+':'+(el.previousElementSibling?el.previousElementSibling.textContent.trim().slice(0,20):''),v=el.textContent.trim();cur[k]=v;if(old[k]!==undefined&&old[k]!==v)el.classList.add('flash');});
+    sessionStorage.setItem(key,JSON.stringify(cur));}catch(e){}
+});
+</script>

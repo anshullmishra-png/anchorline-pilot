@@ -775,3 +775,140 @@ def daily_bars(g: dict) -> list[dict]:
             prev_spy = spy
         out.append(row)
     return out
+
+
+# ---------------- evidence trail, today strip, live pulse (display only) ----------------
+
+# where a rejected idea stopped, as an index into TRAIL_STEPS
+_STOP_AT = {"precheck": 2, "repeat": 2, "score": 3, "verify": 4, "advocate": 5, "risk": 6, "broker": 7}
+TRAIL_STEPS = [("SOURCE", "News published"), ("AI", "Quick screen"), ("CODE", "Market checks"),
+               ("AI", "Case and score"), ("CODE", "Quote and ticker verified"), ("AI", "Second AI argues against"),
+               ("CODE", "Safety limits and sizing"), ("BROKER", "Order filled"), ("BROKER", "Sold")]
+
+
+def _when(x) -> str:
+    dt = parse_iso(x) if isinstance(x, str) else x
+    return f"{dt.astimezone(IST):%d %b %H:%M} IST" if dt else ""
+
+
+def _second_check(t: dict) -> str:
+    r = t.get("reason_text") or ""
+    if t.get("stage") == "advocate":
+        r = t.get("reject_reason") or ""
+    m = re.search(r"Against:\s*(.+?)(?:\s+Verdict:|$)", r, re.S)
+    return (m.group(1).strip() if m else "")[:220]
+
+
+def trail(t: dict, min_score: int | None = None) -> list[dict]:
+    """The evidence chain for one idea: each step dated, tagged by who decided it, and marked done/stop/off."""
+    stop = _STOP_AT.get(t.get("stage") or "") if not t.get("entry_filled_at") and t.get("status") in ("rejected", "error") else None
+    filled, sold = bool(t.get("entry_filled_at")), bool(t.get("exit_filled_at"))
+    sc = t.get("scores") or {}
+    detail = [
+        f"{t.get('source_name') or 'Source'} · {t.get('headline') or ''}",
+        "Fast model flagged it as about one company, recent and tradeable.",
+        (f"Price ${t['ref_price']:.2f}" if t.get("ref_price") else "Price, liquidity and repeat-story checks")
+        + (f" · moved {t['move_pct']:+.1f}% since prior close" if t.get("move_pct") is not None else ""),
+        (f"Scored {t['score_total']} / 100" + (f" (needs {min_score})" if min_score else "") + (f". {t['thesis'][:200]}" if t.get("thesis") else ""))
+        if t.get("score_total") is not None else "Strong model writes the case and scores it out of 100.",
+        f"“{t['quote'][:160]}”" if t.get("quote") else "The quote must appear word for word in the article.",
+        _second_check(t) or "A second model is asked to argue against the trade.",
+        (f"{t['size_pct']:.1f}% of the portfolio · stop ${t['stop_px']:.2f} · target ${t['target_px']:.2f}"
+         if t.get("size_pct") and t.get("stop_px") and t.get("target_px") else "Cash floor, 10% cap and daily limits checked by code."),
+        (f"{t.get('qty')} shares at ${t['entry_fill_px']:.2f}" if filled and t.get("entry_fill_px") else "Limit order with stop and target attached."),
+        (f"{(t.get('exit_reason') or '').replace('_', ' ')} at ${t['exit_fill_px']:.2f}" + (f" · {t['ret_pct']:+.2f}%" if t.get("ret_pct") is not None else "")
+         if sold and t.get("exit_fill_px") else (f"Sell by {t['exit_deadline']}" if t.get("exit_deadline") else "Sold within three trading days.")),
+    ]
+    when = [t.get("published_at"), t.get("created_at"), t.get("created_at"), t.get("created_at"), t.get("created_at"),
+            t.get("created_at"), t.get("submitted_at"), t.get("entry_filled_at"), t.get("exit_filled_at")]
+    out = []
+    for i, (tag, label) in enumerate(TRAIL_STEPS):
+        if stop is not None:
+            state = "done" if i < stop else ("stop" if i == stop else "off")
+        elif sold:
+            state = "done"
+        elif filled:
+            state = "done" if i < 8 else "next"
+        else:
+            reached = 7 if t.get("submitted_at") else 6
+            state = "done" if i < reached else ("next" if i == reached else "off")
+        d = detail[i]
+        if state == "stop":
+            d = (t.get("reject_reason") or d)[:240]
+        out.append({"tag": tag, "label": label, "state": state, "detail": d,
+                    "when": _when(when[i]) if state in ("done", "stop") else ""})
+    if stop is None and not filled and not t.get("submitted_at") and t.get("status") not in ("proposed", "submitting", "submitted"):
+        out = out[:2]
+    return out
+
+
+def pick_trail(g: dict) -> dict | None:
+    """The idea to show as the overview hero: latest bought, else the latest idea that got furthest."""
+    trades = g.get("trades") or []
+    filled = [t for t in trades if t.get("entry_filled_at")]
+    if filled:
+        return max(filled, key=lambda t: t.get("entry_filled_at") or "")
+    scored = [t for t in trades if t.get("score_total") is not None]
+    pool = scored or trades
+    return max(pool, key=lambda t: t.get("created_at") or "") if pool else None
+
+
+def today(g: dict) -> dict:
+    """What happened in today's US session (ET date), for the strip at the top of each page."""
+    from .timeutil import et_day_start_utc_iso
+
+    d0 = et_day_start_utc_iso(now_et().date())
+    T = db.trades.c
+    bought = db.rows(select(T.id, T.ticker).where(T.entry_filled_at >= d0).order_by(T.entry_filled_at))
+    sold = db.rows(select(T.id, T.ticker, T.ret_pct).where(T.exit_filled_at >= d0).order_by(T.exit_filled_at))
+    turned = db.one(select(func.count().label("n")).where(T.created_at >= d0, T.entry_filled_at.is_(None),
+                                                          T.status.in_(("rejected", "error"))))
+    read = db.one(select(func.count().label("n")).where(db.news_items.c.fetched_at >= d0))
+    spend = db.one(select(func.coalesce(func.sum(db.llm_calls.c.cost_usd), 0).label("s")).where(db.llm_calls.c.at >= d0))
+    return {"bought": bought, "sold": sold, "turned_down": (turned or {}).get("n", 0),
+            "read": (read or {}).get("n", 0), "spend": float((spend or {}).get("s") or 0), "date": now_et().date()}
+
+
+_PURPOSE = {"triage": "AI screened {n} stor{y}", "thesis": "AI wrote {n} full case{s}", "advocate": "Second AI challenged {n} idea{s}",
+            "email": "AI read {n} email{s}", "email_answer": "AI answered {n} email{s}", "theme": "AI picked the weekly theme"}
+
+
+def pulse(limit: int = 8, minutes: int = 180) -> list[dict]:
+    """A short, plain-words feed of what the machine just did, newest first, grouped by minute."""
+    since = iso(now_utc() - timedelta(minutes=minutes))
+    items: list[tuple[str, str, str]] = []
+    buckets: dict = defaultdict(int)
+    for r in db.rows(select(db.news_items.c.fetched_at).where(db.news_items.c.fetched_at >= since)):
+        buckets[("read", r["fetched_at"][:16])] += 1
+    for r in db.rows(select(db.llm_calls.c.at, db.llm_calls.c.purpose).where(db.llm_calls.c.at >= since, db.llm_calls.c.ok.is_(True))):
+        buckets[(r["purpose"] or "ai", r["at"][:16])] += 1
+    for (kind, minute), n in buckets.items():
+        if kind == "read":
+            txt = f"Read {n} new stor{'y' if n == 1 else 'ies'}"
+        else:
+            txt = _PURPOSE.get(kind, "AI made {n} call{s}").format(n=n, s="" if n == 1 else "s", y="y" if n == 1 else "ies")
+        items.append((minute, "ai" if kind != "read" else "src", txt))
+    T = db.trades.c
+    for r in db.rows(select(T.ticker, T.created_at, T.status, T.stage, T.entry_filled_at, T.exit_filled_at, T.exit_reason)
+                     .where((T.created_at >= since) | (T.entry_filled_at >= since) | (T.exit_filled_at >= since))):
+        if r["exit_filled_at"] and r["exit_filled_at"] >= since:
+            items.append((r["exit_filled_at"][:16], "brk", f"Sold {r['ticker']} · {(r['exit_reason'] or '').replace('_', ' ')}"))
+        if r["entry_filled_at"] and r["entry_filled_at"] >= since:
+            items.append((r["entry_filled_at"][:16], "brk", f"Bought {r['ticker']}"))
+        if r["created_at"] >= since and r["status"] in ("rejected", "error"):
+            items.append((r["created_at"][:16], "code", f"Passed on {r['ticker']} at {r['stage'] or 'checks'}"))
+    for r in db.rows(select(db.events.c.at, db.events.c.kind, db.events.c.message).where(
+            db.events.c.at >= since, db.events.c.kind.in_(("report_sent", "conditions_changed", "weekly_theme", "trust_update")))):
+        items.append((r["at"][:16], "mail", r["message"][:80]))
+    items.sort(key=lambda x: x[0], reverse=True)
+    out = []
+    for minute, kind, txt in items[:limit]:
+        dt = parse_iso(minute + ":00Z") if len(minute) == 16 else parse_iso(minute)
+        out.append({"at": f"{dt.astimezone(IST):%H:%M}" if dt else "", "kind": kind, "text": txt})
+    return out
+
+
+def next_check(beats: dict) -> str | None:
+    """ISO time the news job is next expected (last heartbeat + 3 min), for the client-side countdown."""
+    b = beats.get("think", {}).get("at")
+    return iso(b + timedelta(minutes=3)) if b else None

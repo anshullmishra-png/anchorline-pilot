@@ -1,0 +1,6 @@
+<div class="tcard" id="pulse-card">
+  <div class="hd2"><span class="ey">Live from the machine</span><span class="mute" style="font-size:12px">IST</span></div>
+  {% if pulse %}<ul class="pulse" id="pulse">{% for x in pulse %}<li><span class="t">{{ x.at }}</span><span class="k {{ x.kind }}"></span><span>{{ x.text }}</span></li>{% endfor %}</ul>
+  {% else %}<div class="empty"><b>Nothing in the last 3 hours</b>The news job still runs every 3 minutes; quiet stretches are normal outside US hours.</div>{% endif %}
+  <div class="nextchk"><span class="nx2" aria-hidden="true">⟳</span><span>Next news check <b id="nx-c">soon</b></span></div>
+</div>

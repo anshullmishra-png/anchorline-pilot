@@ -200,6 +200,10 @@ def _term(request: Request, page: str, w: str = "24h", **kw):
                advocate_rejected=sum(1 for t in g["trades"] if t.get("stage") == "advocate" and (t.get("created_at") or "") >= since),
                advocate_passed=sum(1 for t in g["trades"] if "Verdict: proceed" in (t.get("reason_text") or "") and (t.get("created_at") or "") >= since),
                **kw)
+    try:  # display extras: a page must still load if any of these fail
+        ctx.update(today=views.today(g), pulse=views.pulse(), next_chk=views.next_check(beats))
+    except Exception:
+        ctx.update(today=None, pulse=[], next_chk=None)
     return _ctx(request, **ctx)
 
 
@@ -220,6 +224,11 @@ def karthik(request: Request, w: str = "24h"):
     f = {x["key"]: x["n"] for x in ctx["funnel"]}
     ctx["steps_n"] = [f["collected"], f["relevant"], f["scored"], ctx["advocate_passed"], f["executed"]]
     ctx["ribbon"] = views.ribbon(ctx["steps_n"])
+    try:
+        tt = views.pick_trail(ctx["g"])
+        ctx["trail_t"], ctx["trail"] = (tt, views.trail(tt, ctx["g"]["cond"].min_score)) if tt else (None, [])
+    except Exception:
+        ctx["trail_t"], ctx["trail"] = None, []
     try:
         ctx["voyage"] = views.voyage(ctx["g"])
     except Exception:  # the chart is optional; the page must still load

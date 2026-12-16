@@ -1,0 +1,7 @@
+{% macro trail_list(steps, t) %}
+<ol class="trail">{% for s in steps %}
+  <li class="{{ s.state }}"><span class="dot" aria-hidden="true"></span><span class="tag {{ s.tag }}">{{ s.tag }}</span>
+    <div class="tx"><b>{{ s.label }}</b>{% if s.when %}<span class="when">{{ s.when }}</span>{% endif %}
+      <p>{{ s.detail }}{% if loop.first and t.source_url %} <a href="{{ t.source_url }}" target="_blank" rel="noopener">Original ↗</a>{% endif %}</p></div></li>
+{% endfor %}</ol>
+{% endmacro %}

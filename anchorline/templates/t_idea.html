@@ -79,8 +79,8 @@
   </div>
   <div class="c4 grid" style="gap:14px;align-content:start">
     <div class="panel">
-      <div class="hd"><h3>Trade timeline</h3></div>
-      <div class="bd"><ul class="tl">
+      <div class="hd"><h3>Evidence trail</h3><div class="meta">who decided each step</div></div>
+      <div class="bd">{% from "_trail.html" import trail_list %}{{ trail_list(v.trail(t, c.min_score), t) }}<ul class="tl" hidden>
         <li><span class="w">{{ t.published_at|dhm }} ET</span><div>News published · {{ t.source_name }}</div></li>
         <li><span class="w">{{ t.created_at|dhm }} ET</span><div>Analysed · {{ 'thesis written' if t.thesis else 'pre-check' }}</div></li>
         {% if lab == 'Rejected' %}<li class="off"><span class="w">{{ t.updated_at|dhm }} ET</span><div class="neg">Rejected at {{ t.stage or t.status }}</div></li>{% endif %}

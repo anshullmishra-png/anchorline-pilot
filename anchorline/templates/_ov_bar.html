@@ -3,18 +3,9 @@
     <svg viewBox="0 0 26 26" fill="none" stroke="#2BD982" stroke-width="2.2" stroke-linecap="round"><circle cx="13" cy="6" r="2.6"/><path d="M13 8.6V22M7 13h12M4.5 16.5c1.2 3.6 4.6 5.5 8.5 5.5s7.3-1.9 8.5-5.5"/></svg>
     Anchorline</a>
 {% if view == "karthik" %}
-  <nav class="menu" aria-label="Main">
-    <a class="on" href="{{ link('/karthik') }}" aria-current="page">Overview</a>
-    <a href="{{ link('/karthik/desk', w='pilot') }}">Trade ideas</a>
-    <a href="{{ link('/karthik/portfolio') }}">Holdings</a>
-    <a href="{{ link('/karthik/performance') }}">Results</a>
-    <a href="{{ link('/karthik/risk') }}">Rules</a>
-    <a href="{{ link('/karthik/intel') }}">News</a>
-    <a href="{{ link('/karthik/committee') }}">Emails</a>
-    <a href="{{ link('/karthik/audit') }}">Log</a>
-    <a href="{{ link('/karthik/system') }}">System</a>
-  </nav>
+  {% include "_nav.html" %}
   <div class="tools">
+    <button type="button" class="thm" onclick="alTheme()" aria-label="Switch light or dark" title="Light / dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
     <button type="button" class="tour-btn" onclick="alTour()">Guide</button>
     <details class="vsw"><summary>Switch view</summary><div class="vsw-m" role="menu">
       <a href="{{ link('/karthik') }}" class="on" role="menuitem"><b>Investment head</b><span>Full picture: every trade, reason and cost</span></a>
@@ -29,8 +20,10 @@
     <a href="{{ link('/family/07') }}" class="{{ 'on' if view == 'family' }}"{% if view == 'family' %} aria-current="page"{% endif %}>Family view</a>
   </nav>
   <div class="tools">
+    <button type="button" class="thm" onclick="alTheme()" aria-label="Switch light or dark" title="Light / dark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
     <button type="button" class="tour-btn" onclick="alTour()">Guide</button>
     <div class="mkt"><span class="dot {{ 'on' if clock.is_open }}"></span><span class="t">US market {{ 'open' if clock.is_open else 'closed' }}</span></div>
   </div>
 {% endif %}
 </div></header>
+{% if view == "karthik" %}{% include "_tape.html" %}{% endif %}

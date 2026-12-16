@@ -1,0 +1,13 @@
+{# Today's ledger line: what the session has done so far, and when the machine next looks. #}
+{% if today %}{% set td = today %}
+<div class="tape" aria-label="Today so far"><div class="wrap">
+  <span class="lab">Today · {{ td.date.strftime('%d %b') }} ET</span>
+  <span>Bought <b>{{ td.bought|length }}</b>{% if td.bought %} · {% for x in td.bought %}<a href="{{ link('/karthik/idea/' ~ x.id) }}">{{ x.ticker }}</a>{{ ' ' if not loop.last }}{% endfor %}{% endif %}</span>
+  <span>Sold <b>{{ td.sold|length }}</b>{% if td.sold %} · {% for x in td.sold %}<a href="{{ link('/karthik/idea/' ~ x.id) }}">{{ x.ticker }}</a> <span class="{{ 'up' if (x.ret_pct or 0) >= 0 else 'dn' }}">{{ '%+.1f'|format(x.ret_pct or 0) }}%</span>{{ ' ' if not loop.last }}{% endfor %}{% endif %}</span>
+  <span>Passed on <b>{{ td.turned_down }}</b></span>
+  <span class="sep"></span>
+  <span>Stories read <b>{{ '{:,}'.format(td.read) }}</b></span>
+  <span>AI spend <b>${{ '%.2f'|format(td.spend) }}</b></span>
+  <span class="nx" id="nx" data-next="{{ next_chk or '' }}" data-open="{{ 1 if clock.is_open else 0 }}" data-next-open="{{ clock.next_open or '' }}"><i></i><span id="nx-t">{{ 'Watching the news' }}</span></span>
+</div></div>
+{% endif %}
