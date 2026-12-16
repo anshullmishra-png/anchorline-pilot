@@ -136,11 +136,27 @@ def enter_pending(alp: Alpaca) -> dict:
                 stats["rejected"] += 1
                 continue
             stop_px, target_px = bracket_prices(limit_px, cond)
-            existing = alp.order_by_client_id(p["id"])  # idempotency: never double-submit
-            order = existing or alp.submit_bracket_buy(p["ticker"], dec.qty, limit_px, stop_px, target_px, p["id"])
-            db.update_trade(p["id"], status="submitted", entry_order_id=order["id"], qty=dec.qty, size_pct=dec.size_pct,
-                            limit_px=limit_px, stop_px=stop_px, target_px=target_px, submitted_at=iso(now_utc()),
-                            conditions_version=version)
+            order_fields = dict(qty=dec.qty, size_pct=dec.size_pct, limit_px=limit_px, stop_px=stop_px,
+                                target_px=target_px, submitted_at=iso(now_utc()), conditions_version=version)
+            order = alp.order_by_client_id(p["id"])  # idempotency: never double-submit
+            if order is None:
+                # Write down what is being sent BEFORE sending it. If the broker's reply is lost, the order may
+                # still exist (and fill): the trade stays 'submitting', so it is tracked (never swept as an
+                # unknown position) and reconcile adopts the order by its id, or retries after 3 minutes.
+                db.update_trade(p["id"], **order_fields)
+                try:
+                    order = alp.submit_bracket_buy(p["ticker"], dec.qty, limit_px, stop_px, target_px, p["id"])
+                except AlpacaError as e:
+                    if 400 <= e.status < 500:
+                        raise  # a refusal: the order was not placed
+                    db.log_event("warn", "entry_retry", f"{p['id']}: no reply from the broker ({e}); the order may "
+                                 "exist. Kept as submitting: adopted if it exists, otherwise retried in 3 minutes")
+                    continue
+                except Exception as e:
+                    db.log_event("warn", "entry_retry", f"{p['id']}: no reply from the broker ({e}); the order may "
+                                 "exist. Kept as submitting: adopted if it exists, otherwise retried in 3 minutes")
+                    continue
+            db.update_trade(p["id"], status="submitted", entry_order_id=order["id"], **order_fields)
             stats["submitted"] += 1
         except AlpacaError as e:
             if 400 <= e.status < 500:
@@ -200,6 +216,10 @@ def reconcile(alp: Alpaca) -> dict:
             if t["status"] == "submitting" and age > 180:
                 db.update_trade(t["id"], status="proposed")  # submission never reached the broker
             continue
+        if t["status"] == "submitting":  # the broker's reply was lost but the order exists: adopt it
+            db.update_trade(t["id"], status="submitted", entry_order_id=o["id"])
+            db.log_event("info", "entry_adopted", f"{t['ticker']}: order {o['id']} found at the broker after a lost "
+                         "reply; tracking it as this trade's entry")
         filled = float(o.get("filled_qty") or 0)
         if o["status"] == "filled" or (filled > 0 and o["status"] in ("canceled", "expired")):
             entry_at = parse_iso(o["filled_at"]) or now_utc()

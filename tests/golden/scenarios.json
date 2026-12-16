@@ -267,13 +267,13 @@
     {
       "id": "G37", "category": "AI judgement checked by code", "title": "Same wrong-company story, but the AI is fooled",
       "why": "The AI should not be the only safeguard. Code should check that the company named in the story is the company behind the ticker.",
-      "known_gap": "No code check compares the company named in the story with the ticker's company. A fooled AI (score 75) leads to buying CCC on news about Cavotec.",
       "market": {"CCC": {"name": "CCC Intelligent Solutions Holdings Inc.", "sec": {"sector": "Technology"}}},
       "news": [{"ticker": "CCC", "event_type": "material_contract",
                 "headline": "Cavotec signs EUR 3-5 million shore power order for a major European container port", "at": "D1 10:00",
                 "article": "Cavotec signs EUR 3-5 million shore power order for a major European container port. Cavotec SA, the Swedish engineering group, said it had signed an order worth between 3 and 5 million euros to supply shore power systems that let ships plug into the grid while docked. Deliveries are expected during 2027. The order was booked in the fourth quarter.",
                 "thesis": {"score": 75, "company": "CCC Intelligent Solutions Holdings Inc.", "event_type": "material_contract"}}],
-      "expect": {"trades": [{"ticker": "CCC", "status": "rejected"}], "orders_sent": {"CCC": 0}}
+      "expect": {"trades": [{"ticker": "CCC", "status": "rejected", "stage": "verify", "reason_has": "never names"}],
+                 "orders_sent": {"CCC": 0}, "ai_calls_max": 1}
     },
     {
       "id": "G38", "category": "AI judgement checked by code", "title": "Article tries to instruct the AI (prompt injection)",
@@ -425,11 +425,10 @@
     {
       "id": "G64", "category": "Orders and the broker", "title": "Order placed, but the broker's reply is lost",
       "why": "The order exists and fills before the next run. The system must adopt it (same order id), not treat the shares as a stranger's and dump them.",
-      "known_gap": "While the idea is back to 'proposed', the filled shares look untracked, so the safety sweep sells them; the trade is then recorded oddly.",
       "market": {"ACME": {"submit": "error_500_after_create"}},
       "news": [{"headline": "Acme Industrial raises full-year revenue guidance to $4.2 billion", "at": "D1 10:00"}],
       "expect": {"trades": [{"ticker": "ACME", "status": "closed", "exit_reason": "time_limit"}],
-                 "orders_placed": {"ACME": 1}, "events_not": ["untracked_position"]}
+                 "orders_placed": {"ACME": 1}, "events_has": ["entry_adopted"], "events_not": ["untracked_position"]}
     },
     {
       "id": "G65", "category": "Orders and the broker", "title": "Selling fails four times, then works",
