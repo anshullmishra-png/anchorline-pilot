@@ -158,15 +158,29 @@ def favicon():
     return Response(FAVICON_SVG, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
 
 
+def _wants_loading_screen(request: Request) -> bool:
+    """A browser opening the page gets an instant loading screen, which then fetches the full page (2-3 s of live
+    broker and database reads) and swaps it in. Scripts, tests, link previews and the screen's own fetch get the
+    full page directly."""
+    h = request.headers
+    return (h.get("sec-fetch-mode") == "navigate" and h.get("sec-fetch-dest", "document") == "document"
+            and not h.get("x-al-full") and "full" not in request.query_params)
+
+
+NO_STORE = {"Cache-Control": "no-store", "Vary": "Sec-Fetch-Mode, X-Al-Full"}
+
+
 @app.get("/", response_class=HTMLResponse)
 def landing(request: Request):
+    if _wants_loading_screen(request):
+        return templates.TemplateResponse(request, "_loading.html", {"request": request}, headers=NO_STORE)
     # the front door must always open (a link that does not open scores zero), so live numbers are optional
     try:
         g = _data()
         live = {"g": g, **_story(g)}
     except Exception:
         live = {"g": None, "voyage": None, "clock": {}}
-    return templates.TemplateResponse(request, "landing.html", _ctx(request, fams=families(), **live))
+    return templates.TemplateResponse(request, "landing.html", _ctx(request, fams=families(), **live), headers=NO_STORE)
 
 
 WINDOWS = {"24h": 24, "72h": 72, "7d": 168}
