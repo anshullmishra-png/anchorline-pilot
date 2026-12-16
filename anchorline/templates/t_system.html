@@ -4,7 +4,7 @@
 {% set today = g.cost_by_day[-1] if g.cost_by_day else none %}
 <div class="ph1">
   <div><div class="eyebrow">System health</div><h1>Is the machine running?</h1>
-    <div class="sub">Scheduled jobs are called by a GitHub Actions loop and run as Vercel functions. Heartbeats, run durations, failures and AI usage come from the job and call logs.</div></div>
+    <div class="sub">Scheduled jobs are triggered by cron-job.org (fast every 2 min; think every 3 min and analyse every 2 min, each started as its own run) and run as Vercel functions. A GitHub Actions loop is an optional backup. Heartbeats, run durations, failures and AI usage come from the job and call logs.</div></div>
 </div>
 
 <div class="panel" style="margin-bottom:14px"><div class="hd"><h3>Services</h3><div class="meta">green = heartbeat within expected interval</div></div>

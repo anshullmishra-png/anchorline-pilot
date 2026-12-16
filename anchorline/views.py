@@ -257,6 +257,10 @@ def services(g: dict, beats: dict, llm: dict) -> list[dict]:
     acct_live = g["account"].get("live")
     ev = g["events"]
     last_report = next((e for e in ev if e["kind"] == "report_sent"), None)
+    inbox_ok = db.one(select(db.job_runs.c.finished_at).where(db.job_runs.c.job == "fast",
+                                                            db.job_runs.c.detail.like("%'inbox': {%"))
+                      .order_by(db.job_runs.c.id.desc()).limit(1))
+    inbox_err = next((e for e in ev if e["kind"] == "step_inbox"), None)
     last_report_err = next((e for e in ev if e["kind"] in ("report_failed", "email_error")), None)
     items = [
         {"name": "Think job", "desc": "News, triage, reports · every 3 min",
@@ -267,14 +271,18 @@ def services(g: dict, beats: dict, llm: dict) -> list[dict]:
          "state": _beat_state(beats["analyse"]["mins"], 2), "at": beats["analyse"]["at"]},
         {"name": "Alpaca paper", "desc": "Broker and market data",
          "state": "ok" if acct_live and "error" not in clock else "down", "at": g["now"] if acct_live else None},
-        {"name": "Gemini", "desc": f"{llm['calls']} calls · {llm['errors']} errors (24 h)",
+        {"name": "Gemini", "desc": f"{llm['calls']} calls · {llm['errors']} errors (24 h)"
+                                   + (f" · last error: {(llm['last_err'].get('error') or '')[:90]}" if llm["last_err"] else ""),
          "state": "ok" if llm["last_ok"] and (not llm["last_err"] or llm["last_ok"]["id"] > llm["last_err"]["id"]) else ("warn" if llm["last_ok"] else "idle"),
          "at": parse_iso(llm["last_ok"]["at"]) if llm["last_ok"] else None},
         {"name": "Neon database" if settings().database_url.startswith("postgres") else "Local database",
          "desc": "Single source of truth", "state": "ok", "at": g["now"]},
-        {"name": "Email (Gmail)", "desc": "Reports and committee inbox",
-         "state": "warn" if last_report_err and (not last_report or last_report_err["at"] > last_report["at"]) else "ok",
-         "at": parse_iso(last_report["at"]) if last_report else None},
+        {"name": "Email (Gmail)",
+         "desc": "Inbox checked every 2 min" + (f" · last report sent {parse_iso(last_report['at']):%d %b %H:%M} UTC"
+                                                 if last_report else ""),
+         "state": "warn" if (last_report_err and (not last_report or last_report_err["at"] > last_report["at"]))
+                  or (inbox_err and (not inbox_ok or inbox_err["at"] > inbox_ok["finished_at"])) else "ok",
+         "at": parse_iso(inbox_ok["finished_at"]) if inbox_ok else (parse_iso(last_report["at"]) if last_report else None)},
     ]
     return items
 
