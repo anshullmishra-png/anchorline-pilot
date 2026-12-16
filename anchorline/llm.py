@@ -146,7 +146,9 @@ def call_json(purpose: str, kind: str, system: str, user: str, schema: type[T], 
         attempt += 1
         cfg = dict(system_instruction=system, response_mime_type="application/json",
                    response_schema=schema, temperature=0.2)
-        if budget is not None and model not in _thinking_disabled:
+        # A budget of 0 means "no thinking": leave the setting out rather than send 0, which some
+        # models (e.g. gemini-3.5-flash-lite) reject with 400 INVALID_ARGUMENT on every cold start.
+        if budget and model not in _thinking_disabled:
             cfg["thinking_config"] = types.ThinkingConfig(thinking_budget=budget)
         t0 = time.time()
         try:

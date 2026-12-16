@@ -5,6 +5,8 @@ same tables the trading engine writes (and a few read-only Alpaca endpoints) and
 """
 from __future__ import annotations
 
+import re
+
 import json
 import math
 import time as _time
@@ -252,6 +254,15 @@ def llm_stats(since: str) -> dict:
             "by_purpose": dict(by_purpose), "last_ok": last_ok, "last_err": last_err, "recent": rows[:40]}
 
 
+def _short_err(msg: str | None, n: int = 220) -> str:
+    """Error text for the card: the status code plus the API's own reason, not the JSON wrapper."""
+    msg = msg or ""
+    m = re.search(r"'message':\s*'([^']+)'", msg) or re.search(r'"message":\s*"([^"]+)"', msg)
+    head = msg.split(".", 1)[0] if m else ""
+    out = f"{head}. {m.group(1)}" if m else msg
+    return out if len(out) <= n else out[: n - 1] + "…"
+
+
 def services(g: dict, beats: dict, llm: dict) -> list[dict]:
     clock = market_clock()
     acct_live = g["account"].get("live")
@@ -272,7 +283,8 @@ def services(g: dict, beats: dict, llm: dict) -> list[dict]:
         {"name": "Alpaca paper", "desc": "Broker and market data",
          "state": "ok" if acct_live and "error" not in clock else "down", "at": g["now"] if acct_live else None},
         {"name": "Gemini", "desc": f"{llm['calls']} calls · {llm['errors']} errors (24 h)"
-                                   + (f" · last error: {(llm['last_err'].get('error') or '')[:90]}" if llm["last_err"] else ""),
+                                   + (f" · last error: {_short_err(llm['last_err'].get('error'))}" if llm["last_err"] else ""),
+         "full": (llm["last_err"].get("error") or "") if llm["last_err"] else "",
          "state": "ok" if llm["last_ok"] and (not llm["last_err"] or llm["last_ok"]["id"] > llm["last_err"]["id"]) else ("warn" if llm["last_ok"] else "idle"),
          "at": parse_iso(llm["last_ok"]["at"]) if llm["last_ok"] else None},
         {"name": "Neon database" if settings().database_url.startswith("postgres") else "Local database",

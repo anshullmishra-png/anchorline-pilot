@@ -8,7 +8,7 @@
 </div>
 
 <div class="panel" style="margin-bottom:14px"><div class="hd"><h3>Services</h3><div class="meta">green = heartbeat within expected interval</div></div>
-  <div class="svc">{% for s in services %}<div><div class="nm"><span class="dot {{ s.state }} {{ 'live' if s.state == 'ok' }}"></span>{{ s.name }}</div><div class="ds">{{ s.desc }}</div><div class="at">{{ ('last ok ' ~ (s.at|ago)) if s.at else 'no heartbeat yet' }}</div></div>{% endfor %}</div>
+  <div class="svc">{% for s in services %}<div><div class="nm"><span class="dot {{ s.state }} {{ 'live' if s.state == 'ok' }}"></span>{{ s.name }}</div><div class="ds"{% if s.full %} title="{{ s.full }}" style="cursor:help"{% endif %}>{{ s.desc }}</div><div class="at">{{ ('last ok ' ~ (s.at|ago)) if s.at else 'no heartbeat yet' }}</div></div>{% endfor %}</div>
 </div>
 
 <div class="strip" style="margin-bottom:14px">
