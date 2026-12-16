@@ -80,7 +80,7 @@ docs/build_plan.md      decision analysis, rubric and plan
 
    cron-job.org waits at most 30 s and switches off jobs that keep failing, while think and analyse need up to
    about 55 s. With `?async=1` the call starts the job as its own Vercel run and answers within a few seconds.
-8. **Scheduler (backup) and watchdog:** these are already in `.github/workflows/` (`cron.yml`, `watchdog.yml`). In GitHub, open Settings, then Secrets and variables, then Actions. Add a **variable** `APP_URL` (your deployment URL, no trailing slash) and a **secret** `CRON_SECRET`. Do not also copy `docs/cron-backup.workflow.yml`: it is the same workflow and would create a duplicate. Duplicate calls are harmless.
+8. **Watchdog and backup scheduler (GitHub Actions):** in GitHub, open Settings, then Secrets and variables, then Actions. Add a **variable** `APP_URL` (your deployment URL, no trailing slash) and a **secret** `CRON_SECRET`, or with gh: `gh variable set APP_URL --body https://<your-app>.vercel.app` and `gh secret set CRON_SECRET`. Every 10 minutes `watchdog.yml` checks `/health`; only if a job has not checked in for 15 minutes does it start the backup loop (`cron.yml`) and email the investment head, so the two schedulers never run side by side while cron-job.org is healthy. Do not also copy `docs/cron-backup.workflow.yml`.
 
 ## Shakedown (Wed 16 Dec, from 20:00 IST)
 
