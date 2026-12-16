@@ -54,8 +54,8 @@
 </table></div>{% set u = g.unit_costs %}<p class="note"><b>Per completed trade:</b> {{ '—' if u.per_completed_usd is none else '$%.4f'|format(u.per_completed_usd) }} ({{ u.completed }} completed) · <b>per idea analysed:</b> {{ '—' if u.per_analysed_usd is none else '$%.4f'|format(u.per_analysed_usd) }} ({{ u.analysed }}) · <b>AI cost of an average trade:</b> {{ '—' if u.ai_per_trade_usd is none else '$%.4f'|format(u.ai_per_trade_usd) }}</p><p class="note">Every AI call is logged with model, tokens and prompt version. Hosting is counted at ${{ '%.2f'|format(u.hosting_per_day_usd) }} a day (HOSTING_COST_PER_DAY_USD).</p></div>
 
 <div class="card"><h2>Source trust (learning from closed trades)</h2><div class="scroll"><table>
-<tr><th>Source</th><th>Trust now</th><th>Started at</th><th>Wins / losses (incl. prior)</th></tr>
-{% for s in g.trust %}<tr><td>{{ s.source }}</td><td><b>{{ '%.2f'|format(s.trust) }}</b></td><td>{{ '%.2f'|format(s.prior) }}</td><td>{{ '%.0f'|format(s.alpha) }} / {{ '%.0f'|format(s.beta) }}</td></tr>
+<tr><th>Source</th><th>Trust now</th><th>Started at</th><th>Wins / losses</th></tr>
+{% for s in g.trust %}<tr><td>{{ s.source }}</td><td><b>{{ '%.2f'|format(s.trust) }}</b></td><td>{{ '%.2f'|format(s.prior) }}</td><td>{{ s.wins }} / {{ s.losses }}</td></tr>
 {% else %}<tr><td colspan="4" class="note">No sources scored yet.</td></tr>{% endfor %}
 </table></div>
 <p class="note">After each trade closes, the source gains trust if the stock beat the S&amp;P 500 by more than 0.25% over the holding period and loses trust if it lagged by more than 0.25%. Trust is bounded 0.30–0.90 and scales position size (0.8×–1.2×). It never changes the risk rules.</p>

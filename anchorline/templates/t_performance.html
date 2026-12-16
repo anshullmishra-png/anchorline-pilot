@@ -52,7 +52,7 @@
 <div class="grid g12">
   <div class="c6 panel"><div class="hd"><h3>Source trust (learning)</h3><div class="meta">updated after each closed trade</div></div><div class="bd tight tw">
     {% if g.trust %}<table class="t"><thead><tr><th>Source</th><th class="n">Trust now</th><th class="n">Prior</th><th class="n">Wins / losses</th><th class="n">Last 7 days</th></tr></thead><tbody>
-    {% for s in g.trust %}{% set wk = week.get(s.source) %}<tr><td>{{ s.source }}</td><td class="n"><b>{{ '%.2f'|format(s.trust) }}</b></td><td class="n mute">{{ '%.2f'|format(s.prior) }}</td><td class="n">{{ '%.0f'|format(s.alpha) }} / {{ '%.0f'|format(s.beta) }}</td>
+    {% for s in g.trust %}{% set wk = week.get(s.source) %}<tr><td>{{ s.source }}</td><td class="n"><b>{{ '%.2f'|format(s.trust) }}</b></td><td class="n mute">{{ '%.2f'|format(s.prior) }}</td><td class="n">{{ s.wins }} / {{ s.losses }}</td>
     <td class="n">{% if wk %}<b class="{{ 'pos' if wk.change >= 0 else 'neg' }}">{{ '%+.2f'|format(wk.change) }}</b> <span class="mute">{{ wk.win }}W {{ wk.loss }}L</span>{% else %}<span class="mute">no change</span>{% endif %}</td></tr>{% endfor %}</tbody></table>
     {% else %}<div class="empty"><b>No sources scored yet</b>Trust starts from a prior per source and moves 0.30–0.90 as trades close. It scales size, never the risk rules.</div>{% endif %}
   </div></div>

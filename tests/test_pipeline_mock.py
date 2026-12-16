@@ -328,3 +328,17 @@ def test_repeat_story_about_the_same_company_is_skipped(env):
     judge.analyse_candidates(env, time.time() + 100)
     rows = sorted(db.rows(db.trades.select()), key=lambda r: r["created_at"])
     assert len(rows) == 2 and "repeat story" in (rows[1]["reject_reason"] or "")
+
+
+def test_slow_news_link_is_retried_before_rejecting(env, monkeypatch):
+    alp = env
+    monkeypatch.setattr(judge, "check_url", lambda url: (False, "unreachable: ReadTimeout"))
+    db.try_insert(db.news_items, {"id": "alp:9", "source": "alpaca_news", "source_name": "benzinga",
+                                  "headline": "Acme raises FY guidance", "summary": "", "url": "https://example.com/slow",
+                                  "symbols": json.dumps(["ACME"]), "published_at": iso(datetime.now(ET)),
+                                  "content": ARTICLE, "content_hash": "h9", "status": "candidate", "ticker": "ACME",
+                                  "event_type": "guidance_raise", "attempts": 0})
+    assert judge.analyse_candidates(alp, time.time() + 100)["retry"] == 1
+    assert not db.rows(db.trades.select())  # no rejection recorded on a first timeout
+    n = db.one(db.news_items.select().where(db.news_items.c.id == "alp:9"))
+    assert n["status"] == "candidate" and n["attempts"] == 1
