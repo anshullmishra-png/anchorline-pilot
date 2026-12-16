@@ -234,7 +234,7 @@ def test_favicon_served_and_linked_on_every_view(client):
         r = client.get(path)
         assert r.status_code == 200 and r.headers["content-type"].startswith("image/svg+xml") and "<svg" in r.text
     for path in ("/", "/karthik", "/karthik/portfolio", "/owner", "/family/07"):
-        assert 'rel="icon" href="/favicon.svg"' in client.get(path).text, path
+        assert 'rel="icon" href="/favicon.svg?v=3"' in client.get(path).text, path
 
 
 def test_after_the_us_close_the_next_session_is_tonight(monkeypatch):
