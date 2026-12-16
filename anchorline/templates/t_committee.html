@@ -7,7 +7,7 @@
 {% set changes = g.emails|selectattr('intent','equalto','CONDITION_CHANGE')|list %}
 <div class="ph1">
   <div><div class="eyebrow">Emails</div><h1>Rules changed by email</h1>
-    <div class="sub">The investment head changes trading conditions by email. Every message is authenticated (sender, DKIM, SPF, DMARC), interpreted cautiously, checked against the hard envelope, and confirmed by reply. There is deliberately no button here that changes a rule.</div></div>
+    <div class="sub">Rules change only by email from the investment head.</div></div>
   <div class="stat" style="border:1px solid var(--gold);background:var(--gold-a);padding:8px 16px"><div class="l">Effective version</div><div class="v goldc">v{{ g.cond_version }}</div><div class="s">{{ diffs[0].effective_at|dhm if diffs else '—' }} ET</div></div>
 </div>
 

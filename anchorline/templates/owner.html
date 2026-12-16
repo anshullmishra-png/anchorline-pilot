@@ -24,23 +24,12 @@
       <div>
         <div class="kicker">
           {% if down %}<span class="state att"><i></i>{{ down }} service{{ '' if down == 1 else 's' }} need a look</span>{% else %}<span class="state"><i></i>All systems running</span>{% endif %}
-          <span>Summary for Mr Anand</span>
-          <span>{% if todays %}Trading day {{ days.index(todays[0]) + 1 }} of {{ days|length }}{{ ', live now' if todays[0].when == 'live' else ', opens 8 pm IST' }}{% elif countdown.ended %}Pilot finished{% else %}No trading today{% endif %}</span>
+          <span>{% if todays %}Day {{ days.index(todays[0]) + 1 }} of {{ days|length }}{% elif countdown.ended %}Pilot finished{% else %}No trading today{% endif %}</span>
         </div>
         <div class="lede" style="margin:0 0 6px">Portfolio value</div>
         {% set val = a.equity|money %}
         <h1 class="headline money odo" id="headline" aria-label="{{ val }}">{% for ch in val %}{% if ch in '0123456789' %}<span class="oc" aria-hidden="true" style="--n:{{ ch }};--i:{{ loop.index0 }}"><span>{% for k in range(2) %}{% for dgt in range(10) %}{{ dgt }}<br>{% endfor %}{% endfor %}</span></span>{% else %}<span aria-hidden="true">{{ ch }}</span>{% endif %}{% endfor %}</h1>
-        <p class="lede"><span class="{{ 'upn' if a.pilot_pnl >= 0 else 'downn' }}"><b>{{ a.pilot_pnl|spnl }} ({{ a.pilot_ret_pct|pct }})</b></span> since the pilot started with {{ p.start_equity|usd0 }}. Paper money at real prices, so nothing real is at risk.</p>
-      </div>
-      <div class="score" aria-label="Our return against the S&P 500">
-        <div class="lab">{{ 'Ahead of' if (diff or 0) >= 0 else 'Behind' }} the S&amp;P 500</div>
-        <div class="big {{ 'neg' if (diff or 0) < 0 }}"><span data-count="{{ diff or 0 }}" data-dec="2" data-sign="1">{{ '%+.2f'|format(diff or 0) }}</span><small>points</small></div>
-        <dl>
-          <dt>Anchorline</dt><dd class="{{ 'upn' if a.pilot_ret_pct > 0 else ('downn' if a.pilot_ret_pct < 0 else '') }}">{{ '%+.2f'|format(a.pilot_ret_pct) }}%</dd>
-          <dt>S&amp;P 500</dt><dd class="{{ 'upn' if (p.spy_ret_pct or 0) > 0 else ('downn' if (p.spy_ret_pct or 0) < 0 else '') }}">{{ p.spy_ret_pct|pct }}</dd>
-          <dt>Trades done</dt><dd>{{ p.completed }} of {{ p.target }}</dd>
-          <dt>Cash</dt><dd>{{ '%.0f'|format(a.cash_pct) }}%</dd>
-        </dl>
+        <p class="lede"><span class="{{ 'upn' if a.pilot_pnl >= 0 else 'downn' }}"><b>{{ a.pilot_pnl|spnl }} ({{ a.pilot_ret_pct|pct }})</b></span> since the start{% if diff is not none %}, <b>{{ '%.2f'|format(diff|abs) }} points {{ 'ahead of' if diff >= 0 else 'behind' }}</b> the S&amp;P 500{% endif %}.</p>
       </div>
     </div>
     {% set vals = (daybars|selectattr('us','ne',none)|map(attribute='us')|map('abs')|list) + (daybars|selectattr('spy','ne',none)|map(attribute='spy')|map('abs')|list) %}
@@ -66,7 +55,6 @@
 <main class="wrap">
   <section class="sec" aria-labelledby="g-h">
     <div class="sh"><h2 id="g-h">The pilot at a glance</h2></div>
-    <p class="sp">The four things the committee will judge at the end of the week. It needs {{ p.target }} completed trades, but never at the cost of a weak one.</p>
     <div class="glance">
       {% set done = [p.completed / p.target * 100, 100]|min %}
       <div class="gl-card">
@@ -95,7 +83,6 @@
   <section class="sec duo">
     <div class="book">
       <h3>Best and worst trade</h3>
-      <p class="sp">Results of completed trades, each sold within {{ c.max_hold_sessions }} trading days.</p>
       {% if p.best %}
       <ul class="calls">
         {% for lab, t in [('Best', p.best), ('Worst', p.worst)] if t %}<li>
@@ -107,7 +94,6 @@
     </div>
     <div class="book">
       <h3>Where the result comes from</h3>
-      <p class="sp">Profit already locked in, profit still open, and how much is held back.</p>
       <dl class="facts">
         <dt>Locked in by closed trades</dt><dd class="{{ 'up' if p.realized_pnl >= 0 else 'down' }}">{{ p.realized_pnl|spnl }}</dd>
         <dt>Still open, on {{ g.open|length }} stock{{ '' if g.open|length == 1 else 's' }}</dt><dd class="{{ 'up' if unreal >= 0 else 'down' }}">{{ unreal|spnl }}</dd>
@@ -131,16 +117,6 @@
     </div>
   </section>
 
-  <section class="sec" aria-labelledby="run-h">
-    <div class="sh"><h2 id="run-h">Running the system</h2><a href="{{ link('/karthik/system') }}">System details</a></div>
-    <p class="sp">It runs on its own through the US night, with nobody pressing a button.</p>
-    <div class="lims">
-      <div class="gauge"><div class="gv" style="margin-top:0">{{ '$%.2f'|format(ai_total) }}</div><div class="gl">AI spend so far</div><div class="gs">All AI calls. Hosting counted at ${{ '%.2f'|format(g.unit_costs.hosting_per_day_usd) }} a day.{% if g.unit_costs.per_completed_usd is not none %} About ${{ '%.2f'|format(g.unit_costs.per_completed_usd) }} per completed trade.{% endif %}</div></div>
-      <div class="gauge"><div class="gv {{ 'up' if (jobs_ok_pct or 0) >= 95 }}" style="margin-top:0">{{ '—' if jobs_ok_pct is none else '%.1f%%'|format(jobs_ok_pct) }}</div><div class="gl">Scheduled runs that succeeded</div><div class="gs">{{ jobs_n }} recent runs</div></div>
-      <div class="gauge"><div class="gv {{ 'up' if not down else 'down' }}" style="margin-top:0">{{ services|length - down }} / {{ services|length }}</div><div class="gl">Services up</div><div class="gs">{{ 'Everything is running.' if not down else 'Something needs a look.' }}</div></div>
-      <div class="gauge"><div class="gv" style="margin-top:0">{{ g.emails|length }}</div><div class="gl">Instructions by email</div><div class="gs">Rules change only by an approved email.</div></div>
-    </div>
-  </section>
   <footer>Updated {{ now_txt }}. A learning exercise with paper money at real prices; not investment advice. Every trade and its reason are in the <a href="{{ link('/karthik') }}">main dashboard</a>.</footer>
 </main>
 {% include "_ov_js.html" %}

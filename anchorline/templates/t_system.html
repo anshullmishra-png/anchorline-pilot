@@ -4,8 +4,9 @@
 {% set today = g.cost_by_day[-1] if g.cost_by_day else none %}
 <div class="ph1">
   <div><div class="eyebrow">System health</div><h1>Is the machine running?</h1>
-    <div class="sub">Scheduled jobs are triggered by cron-job.org (fast every 2 min; think every 3 min and analyse every 2 min, each started as its own run) and run as Vercel functions. A GitHub Actions loop is an optional backup. Heartbeats, run durations, failures and AI usage come from the job and call logs.</div></div>
+    <div class="sub">Jobs, broker, AI and email: is everything healthy?</div></div>
 </div>
+<div style="margin-bottom:14px">{% include "_pulse.html" %}</div>
 
 <div class="panel" style="margin-bottom:14px"><div class="hd"><h3>Services</h3><div class="meta">green = heartbeat within expected interval</div></div>
   <div class="svc">{% for s in services %}<div><div class="nm"><span class="dot {{ s.state }} {{ 'live' if s.state == 'ok' }}"></span>{{ s.name }}</div><div class="ds"{% if s.full %} title="{{ s.full }}" style="cursor:help"{% endif %}>{{ s.desc }}</div><div class="at">{{ ('last ok ' ~ (s.at|ago)) if s.at else 'no heartbeat yet' }}</div></div>{% endfor %}</div>

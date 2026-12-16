@@ -4,7 +4,7 @@
 {% set c = g.cond %}
 <div class="ph1">
   <div><div class="eyebrow">Trade ideas</div><h1>Every idea, bought or not</h1>
-    <div class="sub">Every opportunity the system considered, accepted or not. Rejections are shown as fully as trades: that is where its judgement shows.</div></div>
+    <div class="sub">Every idea considered, and why it was or wasn't bought.</div></div>
   <div class="seg">{% for k, lab in [('24h','24H'),('72h','72H'),('7d','7D'),('pilot','PILOT')] %}<a href="{{ link('/karthik/desk', w=k) }}" class="{{ 'on' if w == k }}">{{ lab }}</a>{% endfor %}</div>
 </div>
 

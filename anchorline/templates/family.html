@@ -89,7 +89,6 @@
   {% if g.open %}
   <section class="sec" aria-labelledby="o-h">
     <div class="sh"><h2 id="o-h">What your share owns</h2></div>
-    <p class="sp">Each company was bought because of one specific news story. You can read the story yourself.</p>
     <div class="holds">
       {% for t in g.open %}{% set u = t.unrealized_pct or 0 %}
       <article class="hold">
@@ -120,7 +119,6 @@
 
   <section class="sec" aria-labelledby="s-h">
     <div class="sh"><h2 id="s-h">How your money is protected</h2></div>
-    <p class="sp">These rules are set by the investment committee. The computer checks them before every purchase, and the AI cannot change them.</p>
     <div class="safe">
       {% for t, d in [('No big bets on one company', 'At most ' ~ c.max_position_pct|round|int ~ '% of the portfolio in any single company.'),
                       ('Always some cash in reserve', 'At least ' ~ c.min_cash_pct|round|int ~ '% is always kept in cash.'),

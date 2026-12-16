@@ -786,6 +786,9 @@ TRAIL_STEPS = [("SOURCE", "News published"), ("AI", "Quick screen"), ("CODE", "M
                ("CODE", "Safety limits and sizing"), ("BROKER", "Order filled"), ("BROKER", "Sold")]
 
 
+_SHORT = ["News", "Screened", "Checked", "Scored", "Verified", "Challenged", "Sized", "Bought", "Sold"]
+
+
 def _when(x) -> str:
     dt = parse_iso(x) if isinstance(x, str) else x
     return f"{dt.astimezone(IST):%d %b %H:%M} IST" if dt else ""
@@ -835,7 +838,8 @@ def trail(t: dict, min_score: int | None = None) -> list[dict]:
         d = detail[i]
         if state == "stop":
             d = (t.get("reject_reason") or d)[:240]
-        out.append({"tag": tag, "label": label, "state": state, "detail": d,
+        short = _SHORT[i] + (f" {t['score_total']}" if i == 3 and t.get("score_total") is not None else "")
+        out.append({"tag": tag, "label": label, "short": short, "state": state, "detail": d,
                     "when": _when(when[i]) if state in ("done", "stop") else ""})
     if stop is None and not filled and not t.get("submitted_at") and t.get("status") not in ("proposed", "submitting", "submitted"):
         out = out[:2]
