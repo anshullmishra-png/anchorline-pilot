@@ -116,7 +116,7 @@ FUNNEL = [
     ("analysed", "Opportunities analysed", "Live price and liquidity pre-check run"),
     ("thesis", "Theses generated", "Strong model wrote a buy thesis"),
     ("verified", "Source & quote verified", "Quote found verbatim in the article"),
-    ("scored", "Scored 65+", "Passed the committee's score bar"),
+    ("scored", "Cleared the score bar", "At or above the bar: the committee's minimum, +5 for stocks off this week's watchlist"),
     ("approved", "Risk approved", "Deterministic risk engine said yes"),
     ("executed", "Orders filled", "Alpaca paper fill received"),
 ]
@@ -146,6 +146,8 @@ def decision(t: dict) -> tuple[str, str]:
         return "Approved", "ok"
     if st == "proposed":
         return "Pending risk check", "pend"
+    if st == "superseded":
+        return "Re-checked", "pend"
     return "Rejected", "rej"
 
 
@@ -453,8 +455,8 @@ def activity(g: dict, news_rows: list[dict], limit: int = 60) -> list[dict]:
             lab, cls = decision(t)
             if t.get("stage") == "precheck":
                 txt = f"Opportunity rejected at pre-check: {t.get('reject_reason')}"
-            elif lab == "Rejected":
-                txt = f"Opportunity rejected ({t.get('stage')}): {t.get('reject_reason')}"
+            elif lab in ("Rejected", "Re-checked"):
+                txt = f"Opportunity {lab.lower()} ({t.get('stage')}): {t.get('reject_reason')}"
             else:
                 txt = f"Investment thesis generated — score {t.get('score_total')}, {lab.lower()}"
             out.append({"at": dt, "tag": "AI", "cls": cls, "ticker": t["ticker"], "txt": txt, "id": t["id"]})
@@ -807,7 +809,8 @@ def _second_check(t: dict) -> str:
 
 def trail(t: dict, min_score: int | None = None) -> list[dict]:
     """The evidence chain for one idea: each step dated, tagged by who decided it, and marked done/stop/off."""
-    stop = _STOP_AT.get(t.get("stage") or "") if not t.get("entry_filled_at") and t.get("status") in ("rejected", "error") else None
+    stop = _STOP_AT.get(t.get("stage") or "") if not t.get("entry_filled_at") and \
+        t.get("status") in ("rejected", "error", "superseded") else None
     filled, sold = bool(t.get("entry_filled_at")), bool(t.get("exit_filled_at"))
     sc = t.get("scores") or {}
     detail = [
@@ -841,12 +844,27 @@ def trail(t: dict, min_score: int | None = None) -> list[dict]:
         d = detail[i]
         if state == "stop":
             d = (t.get("reject_reason") or d)[:240]
+            if t.get("status") == "superseded":
+                rerun = _rerun_of(t)
+                d += (f" Re-run {rerun['id']}: " + (f"stopped at {rerun.get('stage')}: {rerun.get('reject_reason') or ''}"
+                      if rerun.get("status") in ("rejected", "error") else rerun.get("status", ""))
+                      if rerun else " Waiting for the re-run.")
+                d = d[:400]
         short = _SHORT[i] + (f" {t['score_total']}" if i == 3 and t.get("score_total") is not None else "")
         out.append({"tag": tag, "label": label, "short": short, "state": state, "detail": d,
                     "when": _when(when[i]) if state in ("done", "stop") else ""})
     if stop is None and not filled and not t.get("submitted_at") and t.get("status") not in ("proposed", "submitting", "submitted"):
         out = out[:2]
     return out
+
+
+def _rerun_of(t: dict) -> dict | None:
+    """The newer idea made from the same news after a re-check, if any."""
+    if not t.get("news_id"):
+        return None
+    T = db.trades.c
+    return db.one(select(T.id, T.status, T.stage, T.reject_reason).where(
+        T.news_id == t["news_id"], T.id != t["id"], T.created_at > (t.get("created_at") or "")).order_by(T.created_at))
 
 
 def pick_trail(g: dict) -> dict | None:

@@ -172,7 +172,7 @@ def _reject(trade_id, r, ticker, stage, reason, **extra) -> None:
 REPEAT_STORY_HOURS = 6
 
 
-def recheck_after_bar_change() -> int:
+def recheck_after_bar_change(stats: dict | None = None) -> int:
     """Re-queue fresh ideas that were rejected only on score and would clear today's bar.
 
     When the bar is lowered (by the committee or by us), ideas already judged under the old bar are not
@@ -184,11 +184,18 @@ def recheck_after_bar_change() -> int:
     since = iso(now_utc() - timedelta(hours=MAX_AGE_HOURS))
     T, N = db.trades.c, db.news_items.c
     n = 0
-    for t in db.rows(select(T.id, T.ticker, T.news_id, T.score_total).where(
-            T.status == "rejected", T.stage == "score", T.score_total.is_not(None), T.published_at >= since)):
+    rows = db.rows(select(T.id, T.ticker, T.news_id, T.score_total).where(
+        T.status == "rejected", T.stage == "score", T.score_total.is_not(None), T.published_at >= since))
+    if stats is not None:  # visible in the run log: how many fresh score-rejections were looked at, how many re-queued
+        stats["checked"] = len(rows)
+        stats["best_gap"] = None
+    for t in rows:
         on_list = wl is not None and t["ticker"] in wl
         bar = cond.min_score if on_list else min(100, cond.min_score + weekly.OFF_LIST_EXTRA_SCORE)
         if t["score_total"] < bar:
+            if stats is not None:
+                gap = bar - t["score_total"]
+                stats["best_gap"] = gap if stats["best_gap"] is None else min(stats["best_gap"], gap)
             continue
         db.update_trade(t["id"], status="superseded",
                         reject_reason=f"score {t['score_total']} was below the bar at the time; re-checked under "
