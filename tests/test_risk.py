@@ -5,8 +5,8 @@ import pytest
 
 from anchorline.conditions import Conditions
 from anchorline.risk import (
-    Book, OpenTrade, Proposal, base_size_pct, bracket_prices, breaches, check_entry,
-    effective_deadline, exit_actions, trust_multiplier, untracked_symbols,
+    RISK_FLOOR_MIN, RISK_LANE_POINTS, Book, OpenTrade, Proposal, base_size_pct, bracket_prices, breaches, check_entry,
+    effective_deadline, exit_actions, risk_floor, trust_multiplier, untracked_symbols,
 )
 from anchorline.timeutil import ET, weekday_sessions
 
@@ -67,12 +67,28 @@ def test_rejects_when_no_cash_above_floor():
 
 
 def test_rejects_low_score():
-    d = check_entry(prop(score_total=60), book(), C, t(MON, 10, 0))
+    d = check_entry(prop(score_total=45), book(), C, t(MON, 10, 0))
     assert not d.approved and any("score" in r for r in d.reasons)
 
 
+def test_higher_risk_lane_buys_at_half_size():
+    normal = check_entry(prop(score_total=65), book(), C, t(MON, 10, 0))
+    under_bar = check_entry(prop(score_total=55), book(), C, t(MON, 10, 0))
+    flagged = check_entry(prop(score_total=70, higher_risk=True), book(), C, t(MON, 10, 0))
+    assert normal.approved and under_bar.approved and flagged.approved
+    assert under_bar.qty == pytest.approx(normal.qty / 2, abs=1)
+    assert flagged.qty == pytest.approx(normal.qty / 2, abs=1)
+
+
+def test_risk_floor_is_the_bar_less_the_lane_and_never_below_fifty():
+    assert risk_floor(C) == C.min_score - RISK_LANE_POINTS
+    assert risk_floor(C.model_copy(update={"min_score": 50})) == RISK_FLOOR_MIN
+    assert risk_floor(C.model_copy(update={"min_score": 100})) == 85
+
+
 def test_size_tiers():
-    assert base_size_pct(64, C) is None
+    assert base_size_pct(49, C) is None      # under the floor of 50
+    assert base_size_pct(50, C) == 4.0       # the higher-risk lane; check_entry halves it
     assert base_size_pct(65, C) == 4.0
     assert base_size_pct(75, C) == 6.0
     assert base_size_pct(85, C) == 8.0

@@ -22,7 +22,10 @@ def _nz(x):
 
 
 from . import weekly as _weekly  # noqa: E402
+from .risk import risk_floor  # noqa: E402
+
 templates.env.globals["off_list_extra"] = _weekly.OFF_LIST_EXTRA_SCORE
+templates.env.globals["risk_floor"] = risk_floor
 templates.env.filters["money"] = lambda x: "—" if _nz(x) is None else f"${x:,.2f}"
 templates.env.filters["pct"] = lambda x: "—" if _nz(x) is None else f"{x:+.2f}%"
 templates.env.filters["et"] = lambda s: fmt_et(parse_iso(s)) if isinstance(s, str) else fmt_et(s)

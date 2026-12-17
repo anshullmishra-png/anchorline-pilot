@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from sqlalchemy import select
 
 from . import conditions as cmod
-from . import db, learning, mailer
+from . import db, learning, mailer, risk
 from .settings import settings
 from .timeutil import ET, IST, fmt_both, fmt_et, iso, now_et, now_utc, parse_iso, weekday_sessions
 
@@ -63,6 +63,7 @@ def _trade_view(t: dict) -> dict:
     v["entry_at_txt"] = fmt_et(parse_iso(t.get("entry_filled_at")))
     v["exit_at_txt"] = fmt_et(parse_iso(t.get("exit_filled_at")))
     v["published_txt"] = fmt_et(parse_iso(t.get("published_at")))
+    v["higher_risk"] = (t.get("reason_text") or "").startswith(risk.HIGHER_RISK_TAG)
     return v
 
 
@@ -79,7 +80,7 @@ STAGE_WORDS = {
 def _plain_reason(t: dict) -> str:
     r = (t.get("reject_reason") or t.get("status") or "").strip()
     if t.get("stage") == "score" and t.get("score_total") is not None:
-        return r.replace("score ", "scored ", 1).replace(" below minimum ", ", needed ", 1)
+        return r.replace("score ", "scored ", 1).replace(" below the floor ", ", under the floor ", 1)
     if t.get("stage") == "advocate" and "Against:" in r:
         return "a second AI check argued against it: " + r.split("Against:", 1)[1].strip()
     return r
@@ -258,7 +259,9 @@ def build_report(kind: str) -> tuple[str, str]:
               f"{s.pilot_end:%a %d %b}.",
               "How it decides: it reads SEC 8-K filings and the Alpaca/Benzinga news feed, screens for specific,",
               "new, company-specific positive events, scores each one on a fixed 100-point rubric, and buys only",
-              f"above {cond.min_score}/100. Code (not the AI) enforces every limit below and places every order.", ""]
+              f"above {risk.risk_floor(cond)}/100 ({cond.min_score}+ at full size; between the floor and the bar, at "
+              "half size and flagged higher risk). Code (not the AI) enforces every limit below and places every "
+              "order.", ""]
     L.append("PORTFOLIO")
     L.append(f"  Value {_money(a['equity'])}  ({_pct(a['pilot_ret_pct'])} since start; S&P 500 (SPY) {_pct(p['spy_ret_pct'])}; "
              f"difference {_pct(p['excess_ret_pct'])})")
@@ -266,13 +269,18 @@ def build_report(kind: str) -> tuple[str, str]:
              f"rule breaches {p['breaches']}")
     hit = "—" if p["hit_rate"] is None else "{:.0f}%".format(p["hit_rate"])
     L.append(f"  {p['completed']}/{p['target']} completed trades; {p['open']} open; hit rate (beat SPY) {hit}")
+    risky = [t for t in g["closed_all"] + g["open"] if t.get("higher_risk")]
+    if risky:
+        L.append(f"  RISK FLAG: {len(risky)} trade(s) bought under the usual score bar, at half size "
+                 f"({', '.join(t['ticker'] for t in risky)}). Judge them separately.")
     L += pace_lines(p, final=(kind == "final"))
     L.append("")
     L.append("BOUGHT SINCE LAST REPORT")
     if g["opened_since"]:
         for t in g["opened_since"]:
             L.append(f"  • {t['ticker']} — {t['qty']} sh @ {_money(t['entry_fill_px'])} ({t['size_pct']:.1f}% of portfolio), "
-                     f"{t['entry_at_txt']}; sell by {t['exit_deadline']} 15:30 ET")
+                     f"{t['entry_at_txt']}; sell by {t['exit_deadline']} 15:30 ET"
+                     + (" [HIGHER RISK, half size]" if t.get("higher_risk") else ""))
             L.append(f"    Why: {t['reason_text']}")
             if t.get("archive_url"):
                 L.append(f"    Permanent copy of the news: {t['archive_url']}")
@@ -299,7 +307,8 @@ def build_report(kind: str) -> tuple[str, str]:
     if g["open"]:
         for t in g["open"]:
             L.append(f"  • {t['ticker']} {_pct(t.get('unrealized_pct'))} ({t.get('weight_pct', 0):.1f}% of portfolio); "
-                     f"bought on {t['source_name']} news; sell by {t['exit_deadline']}")
+                     f"bought on {t['source_name']} news; sell by {t['exit_deadline']}"
+                     + (" [HIGHER RISK, half size]" if t.get("higher_risk") else ""))
             if t.get("exit_deadline") and t["exit_deadline"] < today.isoformat():
                 L.append("    PAST ITS SELL-BY DATE: the sell order has not filled (trading in the stock may be halted). "
                          "The system keeps retrying every few minutes.")
@@ -310,7 +319,7 @@ def build_report(kind: str) -> tuple[str, str]:
         L.append("WHY NO TRADE" if kind != "start" else "WATCHLIST")
         nc = g["news_counts"]
         L.append(f"  News screened: {sum(nc.values())} items; {nc.get('candidate', 0) + nc.get('analysed', 0)} passed "
-                 f"the first screen; none met every rule and the {cond.min_score}/100 bar."
+                 f"the first screen; none met every rule and the {risk.risk_floor(cond)}/100 floor."
                  if kind != "start" else f"  {len(g['waiting'])} proposal(s) queued for the open.")
     passed = [t for t in g["rejected"] if t["status"] == "rejected"]
     if passed:
@@ -328,7 +337,7 @@ def build_report(kind: str) -> tuple[str, str]:
     L.append(f"CONDITIONS IN FORCE (version {g['cond_version']})")
     L.append(f"  Max {cond.max_position_pct:g}% per stock (new positions ≤{cond.max_entry_pct:g}%), cash ≥{cond.min_cash_pct:g}%, "
              f"hold ≤{cond.max_hold_sessions} sessions, stop {cond.stop_loss_pct:g}% / target {cond.take_profit_pct:g}%, "
-             f"min score {cond.min_score}, {'PAUSED' if cond.paused else 'active'}.")
+             f"min score {cond.min_score} (higher-risk floor {risk.risk_floor(cond)}), {'PAUSED' if cond.paused else 'active'}.")
     if cond.blocked_tickers or cond.blocked_sectors or cond.free_text_rules:
         L.append(f"  Blocked: {cond.blocked_tickers + cond.blocked_sectors}; extra rules: {cond.free_text_rules}")
     recent_emails = [e for e in g["emails"] if (e.get("received_at") or "") >= g["since"]]
@@ -370,7 +379,8 @@ def build_report(kind: str) -> tuple[str, str]:
     if theme:
         L.append(f"  Theme: {theme['theme']}")
         L.append(f"  Why: {theme['rationale']}")
-        L.append(f"  Watchlist (these need the normal score; others need {weekly.OFF_LIST_EXTRA_SCORE} points more): {', '.join(theme['watchlist'])}")
+        L.append(f"  Watchlist (these need the normal score; others need {weekly.OFF_LIST_EXTRA_SCORE} points more, or "
+                 f"are bought at half size and flagged higher risk): {', '.join(theme['watchlist'])}")
         for t, why in (theme.get("why") or {}).items():
             if why:
                 L.append(f"    - {t}: {why}")

@@ -217,19 +217,28 @@
       "expect": {"trades": [{"ticker": "ACME", "status": "rejected", "stage": "verify", "reason_has": "breaks a rule"}]}
     },
     {
-      "id": "G31", "category": "AI judgement checked by code", "title": "Score 60 is below the 65 minimum",
-      "why": "Weak ideas are logged with their score but not bought.",
+      "id": "G31", "category": "AI judgement checked by code", "title": "Score 45 is below the 50 floor",
+      "why": "Ideas under the higher-risk floor are logged with their score and not bought.",
       "market": {"ACME": {}},
-      "news": [{"headline": "Acme Industrial raises full-year revenue guidance to $4.2 billion", "at": "D1 10:00", "thesis": {"score": 60}}],
-      "expect": {"trades": [{"ticker": "ACME", "status": "rejected", "stage": "score", "reason_has": "score 60 below minimum 65"}]}
+      "news": [{"headline": "Acme Industrial raises full-year revenue guidance to $4.2 billion", "at": "D1 10:00", "thesis": {"score": 45}}],
+      "expect": {"trades": [{"ticker": "ACME", "status": "rejected", "stage": "score", "reason_has": "below the floor 50"}]}
     },
     {
-      "id": "G32", "category": "AI judgement checked by code", "title": "Off this week's watchlist, score 68",
-      "why": "Stocks outside the weekly theme need 70, not 65.",
+      "id": "G32", "category": "AI judgement checked by code", "title": "Off this week's watchlist, score 68: half size, flagged",
+      "why": "Stocks outside the weekly theme need 70 for a full-size buy; 68 is bought at half size and flagged higher risk.",
       "watchlist": ["OTHR"],
-      "market": {"ACME": {}},
+      "market": {"ACME": {"path": [["D1 09:30", 50.6], ["D2 12:00", 51.5], ["D3 11:00", 52.2]]}},
       "news": [{"headline": "Acme Industrial raises full-year revenue guidance to $4.2 billion", "at": "D1 10:00", "thesis": {"score": 68}}],
-      "expect": {"trades": [{"ticker": "ACME", "status": "rejected", "stage": "score", "reason_has": "needs 70"}]}
+      "expect": {"trades": [{"ticker": "ACME", "status": "closed", "exit_reason": "time_limit",
+                             "reason_has": "HIGHER RISK: score 68 is under the usual bar of 70"}]}
+    },
+    {
+      "id": "G39", "category": "AI judgement checked by code", "title": "Score 60 is under the 65 bar: half size, flagged",
+      "why": "An idea between the floor (50) and the bar (65) is bought at half the normal size and flagged higher risk.",
+      "market": {"ACME": {"path": [["D1 09:30", 50.6], ["D2 12:00", 51.5], ["D3 11:00", 52.2]]}},
+      "news": [{"headline": "Acme Industrial raises full-year revenue guidance to $4.2 billion", "at": "D1 10:00", "thesis": {"score": 60}}],
+      "expect": {"trades": [{"ticker": "ACME", "status": "closed", "exit_reason": "time_limit",
+                             "reason_has": ["HIGHER RISK: score 60 is under the usual bar of 65", "half the normal size"]}]}
     },
     {
       "id": "G33", "category": "AI judgement checked by code", "title": "Off the watchlist but strong enough (score 80)",
@@ -614,7 +623,7 @@
         {"id": "sec-w4", "source": "edgar", "ticker": "CORE", "event_type": "earnings_beat_raise", "headline": "Core Systems reports record quarterly revenue and raises its full-year outlook", "at": "D2 08:00", "thesis": {"score": 85}},
         {"id": "w5", "ticker": "DYNA", "headline": "Why Is Dyna Motors Stock Trading Higher Today?", "at": "D2 10:30"},
         {"id": "w6", "ticker": "EVOX", "event_type": "material_contract", "headline": "Evox Energy wins a 10-year supply contract with a national grid operator", "at": "D3 10:00", "advocate": "reject"},
-        {"id": "w7", "ticker": "FLUX", "event_type": "regulatory_approval", "headline": "Flux Therapeutics receives FDA approval for its migraine treatment", "at": "D3 11:00", "thesis": {"score": 60}},
+        {"id": "w7", "ticker": "FLUX", "event_type": "regulatory_approval", "headline": "Flux Therapeutics receives FDA approval for its migraine treatment", "at": "D3 11:00", "thesis": {"score": 45}},
         {"id": "w8", "ticker": "GRID", "headline": "Grid Power Corp raises full-year revenue guidance to $3.1 billion", "at": "D4 10:00", "thesis": {"score": 74}}
       ],
       "expect": {

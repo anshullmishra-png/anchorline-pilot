@@ -38,7 +38,7 @@
     <a class="tile" href="{{ link('/karthik/portfolio') }}">
       <span class="tl-k">Holding</span>
       <span class="tl-v">{{ g.open|length }} <small>stock{{ '' if g.open|length == 1 else 's' }} · {{ '%.0f'|format(a.cash_pct) }}% cash</small></span>
-      {% if g.open %}<span class="tl-list">{% for t in g.open[:3] %}<span><b>{{ t.ticker }}</b> <i class="{{ 'up' if (t.unrealized_pct or 0) >= 0 else 'down' }}">{{ t.unrealized_pct|pct }}</i></span>{% endfor %}</span>
+      {% if g.open %}<span class="tl-list">{% for t in g.open[:3] %}<span><b>{{ t.ticker }}</b>{% if t.higher_risk %}<span class="hrisk" title="Scored under the usual bar, so it was bought at half the normal size">Higher risk</span>{% endif %} <i class="{{ 'up' if (t.unrealized_pct or 0) >= 0 else 'down' }}">{{ t.unrealized_pct|pct }}</i></span>{% endfor %}</span>
       {% else %}<span class="tl-list mute">Nothing held</span>{% endif %}
     </a>
     <a class="tile" href="{{ link('/karthik/desk', w='24h') }}">

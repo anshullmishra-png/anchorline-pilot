@@ -92,7 +92,7 @@
     <div class="holds">
       {% for t in g.open %}{% set u = t.unrealized_pct or 0 %}
       <article class="hold">
-        <div class="hold-top"><div><div class="hold-n">{{ t.company or t.ticker }}</div><span class="tkchip">{{ t.ticker }}</span></div>
+        <div class="hold-top"><div><div class="hold-n">{{ t.company or t.ticker }}</div><span class="tkchip">{{ t.ticker }}</span>{% if t.higher_risk %} <span class="hrisk" title="Scored under the usual bar, so it was bought at half the normal size">Higher risk</span>{% endif %}</div>
           <div class="hold-v"><b>{{ ((t.market_value or 0) * share)|money }}</b><span class="{{ 'up' if u >= 0 else 'down' }}">{{ t.unrealized_pct|pct }} so far</span></div></div>
         <p>{{ t.thesis }}</p>
         <span><a href="{{ t.source_url }}" target="_blank" rel="noopener">Read the news story</a>{% if t.archive_url %} · <a href="{{ t.archive_url }}" target="_blank" rel="noopener">saved copy</a>{% endif %}</span>
