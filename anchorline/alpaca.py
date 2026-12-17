@@ -161,6 +161,24 @@ class Alpaca:
                 raise
         return (data.get("bars") or {}).get(symbol, [])
 
+    def daily_bars_many(self, symbols: list[str], days: int = 35) -> dict[str, list[dict]]:
+        """Completed daily bars for several symbols in one request; same window and feed rules as daily_bars()."""
+        if not symbols:
+            return {}
+        end = datetime.now(UTC) - timedelta(minutes=20)
+        start = end - timedelta(days=days)
+        params = {"symbols": ",".join(symbols), "timeframe": "1Day", "start": iso(start), "end": iso(end),
+                  "adjustment": "raw", "feed": self.history_feed, "limit": 10000}
+        try:
+            data = self._req("GET", f"{self.d}/v2/stocks/bars", params=params)
+        except AlpacaError as e:
+            if e.status in (403, 422) and self.history_feed != "iex":
+                params["feed"] = "iex"
+                data = self._req("GET", f"{self.d}/v2/stocks/bars", params=params)
+            else:
+                raise
+        return data.get("bars") or {}
+
     def intraday_bars(self, symbol: str, start: datetime, end: datetime, timeframe: str = "5Min") -> list[dict]:
         params = {"symbols": symbol, "timeframe": timeframe, "start": iso(start), "end": iso(end),
                   "adjustment": "raw", "feed": self.live_feed, "limit": 10000}

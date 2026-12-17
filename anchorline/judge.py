@@ -44,26 +44,86 @@ def expire_stale() -> int:
     return n
 
 
-def triage_pending(deadline: float, max_batches: int = 2) -> int:
-    """Newest first, so fresh news never waits behind a backlog. Runs a second batch if time allows."""
+def triage_pending(deadline: float, max_batches: int = 2, stats: dict | None = None, alp=None) -> int:
+    """Newest first, so fresh news never waits behind a backlog. Runs a second batch if time allows.
+
+    Before each model call the batch passes the four market checks in code; `stats` collects this run's counts per
+    check, so the model calls saved are visible in the run log rather than inferred.
+    """
     expire_stale()
+    run: dict = {k: 0 for k in PRECHECKS}
+    run.update(checked=0, kept=0, skipped_no_data=0, skipped_no_broker=0, skipped_no_time=0)
     total = 0
     for _ in range(max_batches):
         if time.time() > deadline - 25:
             break
-        n = _triage_batch(deadline)
+        n = _triage_batch(deadline, run, alp)
         if n < 0:
             break
         total += n
+    if stats is not None:
+        stats.update(run)
+    removed = {k: run[k] for k in PRECHECKS if run[k]}
+    if removed:
+        db.log_event("info", "precheck", f"market prechecks before triage removed {sum(removed.values())} item(s) "
+                     f"without a model call ({', '.join(f'{k} {v}' for k, v in removed.items())}); "
+                     f"{run['kept']} item(s) went to triage")
     return total
 
 
-def _triage_batch(deadline: float) -> int:
+def _precheck_batch(alp, cond, pending: list[dict], stats: dict) -> list[dict]:
+    """Drop the items no triage call could save: every ticker they carry fails one of the four market checks.
+
+    An item can be tagged with up to three symbols and triage picks the ticker, so an item is only dropped when
+    none of its symbols could pass. Market data that could not be fetched is not a verdict either way: those items
+    go to triage and the same checks decide them at analysis. Each drop is recorded exactly as the analysis-time
+    check records it, a rejection at the precheck stage, so the audit trail and the report read the same as before.
+    """
+    tickers = sorted({s.upper() for r in pending for s in json.loads(r["symbols"] or "[]") if s})
+    if not tickers:
+        return pending
+    for k in (*PRECHECKS, "checked", "kept", "skipped_no_data", "skipped_no_broker", "skipped_no_time"):
+        stats.setdefault(k, 0)
+    if alp is None:
+        try:
+            from .alpaca import Alpaca
+
+            alp = Alpaca()
+        except Exception as e:  # no broker here (a unit test, or a broken key): triage carries on without the checks
+            stats["skipped_no_broker"] += len(pending)
+            db.log_event("warn", "precheck_skipped", f"market prechecks before triage skipped, no broker ({e})")
+            return pending
+    ctxs = market_context_many(alp, tickers)
+    kept: list[dict] = []
+    for r in pending:
+        syms = [s.upper() for s in json.loads(r["symbols"] or "[]") if s]
+        stats["checked"] += 1
+        if not syms or any(s not in ctxs for s in syms):  # a symbol with no data cannot be the reason to drop it
+            stats["skipped_no_data"] += 1
+            kept.append(r)
+            continue
+        verdicts = [(s, market_precheck(ctxs[s], cond)) for s in syms]
+        if any(v is None for _, v in verdicts):  # at least one tagged ticker could still be traded
+            kept.append(r)
+            continue
+        ticker = verdicts[0][0]
+        check, reason = verdicts[0][1]
+        _reject(new_trade_id(ticker), r, ticker, "precheck", reason,
+                **{col: ctxs[ticker][key] for col, key in _PRECHECK_FIELDS.get(check, ())})
+        db.run(update(db.news_items).where(db.news_items.c.id == r["id"]).values(
+            status="prefiltered_out", status_reason=f"precheck ({check}): {reason}"))
+        stats[check] += 1
+    stats["kept"] += len(kept)
+    return kept
+
+
+def _triage_batch(deadline: float, stats: dict | None = None, alp=None) -> int:
     pending = db.rows(select(db.news_items).where(db.news_items.c.status == "pending_triage")
                       .order_by(db.news_items.c.published_at.desc()).limit(TRIAGE_BATCH))
     if not pending or time.time() > deadline:
         return -1
-    allowed = cmod.allowed_families(cmod.current()[1])
+    _, cond = cmod.current()
+    allowed = cmod.allowed_families(cond)
     skip = [r for r in pending if cmod.source_family(r) not in allowed]
     for r in skip:  # no AI call for news the rules in force would reject anyway
         db.run(update(db.news_items).where(db.news_items.c.id == r["id"]).values(
@@ -71,6 +131,12 @@ def _triage_batch(deadline: float) -> int:
     pending = [r for r in pending if cmod.source_family(r) in allowed]
     if not pending:
         return 0
+    if time.time() < deadline - 5:  # the market checks cost data calls, so only when the tick has room for them
+        pending = _precheck_batch(alp, cond, pending, stats if stats is not None else {})
+        if not pending:
+            return 0
+    elif stats is not None:
+        stats["skipped_no_time"] += len(pending)
     lines = []
     for r in pending:
         lines.append(json.dumps({
@@ -104,14 +170,16 @@ def _triage_batch(deadline: float) -> int:
 
 # ---------------- analysis ----------------
 
-def market_context(alp: Alpaca, ticker: str) -> dict:
-    asset = alp.asset(ticker)
+def _context_from(asset: dict | None, snap: dict, bars: list[dict]) -> dict:
+    """The market facts the prechecks read, from one symbol's asset, snapshot and daily bars.
+
+    One function for every caller, so the check that runs before triage and the check that runs at analysis read
+    the same facts computed the same way and can never drift apart.
+    """
     if not asset:
         return {"error": "unknown asset"}
     if not asset.get("tradable") or asset.get("exchange", "").upper() not in OK_EXCHANGES:
         return {"error": f"not tradable on a major US exchange ({asset.get('exchange')})"}
-    snap = alp.snapshots([ticker]).get(ticker) or {}
-    bars = alp.daily_bars(ticker)
     today = now_et().date().isoformat()
     hist = [b for b in bars if b["t"][:10] < today]
     if len(hist) < 5:
@@ -132,6 +200,70 @@ def market_context(alp: Alpaca, ticker: str) -> dict:
         "avg_dollar_volume": float(avg_dv), "return_20d_pct": ret_20d,
         "today_volume_iex": day.get("v"),
     }
+
+
+def market_context(alp: Alpaca, ticker: str) -> dict:
+    return _context_from(alp.asset(ticker), alp.snapshots([ticker]).get(ticker) or {}, alp.daily_bars(ticker))
+
+
+def market_context_many(alp: Alpaca, tickers: list[str]) -> dict[str, dict]:
+    """market_context for several tickers, in as few requests as the broker allows: snapshots and daily bars are
+    both batched endpoints, so a whole triage batch costs two data calls plus one asset lookup per symbol.
+
+    A symbol whose data could not be fetched is left out of the result. That is not a verdict, so an item carrying
+    it still goes to triage and the analysis-time check decides it.
+    """
+    out: dict[str, dict] = {}
+    if not tickers:
+        return out
+    try:
+        snaps = alp.snapshots(list(tickers)) or {}
+    except Exception:  # no prices at all: no verdict either way
+        return out
+    many = getattr(alp, "daily_bars_many", None)
+    try:
+        bars = many(list(tickers)) if many else {}
+    except Exception:
+        bars = {}
+    for t in tickers:
+        try:
+            asset = alp.asset(t)
+        except Exception:
+            continue
+        b = bars.get(t)
+        if b is None:  # the batch missed this symbol: ask for it alone
+            try:
+                b = alp.daily_bars(t)
+            except Exception:
+                continue
+        out[t] = _context_from(asset, snaps.get(t) or {}, b)
+    return out
+
+
+# The four market rules code enforces from data, and the record fields each one leaves on a rejection.
+PRECHECKS = ("universe", "price", "liquidity", "move")
+_PRECHECK_FIELDS = {"price": (("ref_price", "price"),),
+                    "liquidity": (("ref_price", "price"), ("avg_dollar_volume", "avg_dollar_volume")),
+                    "move": (("ref_price", "price"), ("move_pct", "move_pct"),
+                             ("avg_dollar_volume", "avg_dollar_volume"))}
+
+
+def market_precheck(ctx: dict, cond) -> tuple[str, str] | None:
+    """The four market rules: (the check that failed, the reason) or None if the idea passes all of them.
+
+    Called before the triage model call (so no model is spent on a $3 stock) and again at analysis, where the band
+    has to be read on the price of the moment and a re-queued idea has never been through triage.
+    """
+    if "error" in ctx:  # unknown, not tradable on a major exchange, or no usable price history
+        return "universe", ctx["error"]
+    if ctx["price"] < cond.min_price:
+        return "price", f"price ${ctx['price']:.2f} below ${cond.min_price}"
+    if ctx["avg_dollar_volume"] < cond.min_avg_dollar_volume:
+        return "liquidity", f"illiquid: avg ${ctx['avg_dollar_volume']/1e6:.1f}M/day"
+    if not (cond.min_move_pct <= ctx["move_pct"] <= cond.max_move_pct):
+        return "move", (f"move since prior close {ctx['move_pct']:+.2f}% outside "
+                         f"[{cond.min_move_pct}, {cond.max_move_pct}] (priced in or market disagrees)")
+    return None
 
 
 def company_checks(r: dict, ticker: str, ctx: dict, cond) -> tuple[str | None, dict]:
@@ -174,21 +306,22 @@ REQUEUE_MAX_PER_TICK = 10   # a large bar drop must not re-run every rejection o
 
 
 def recheck_after_bar_change(stats: dict | None = None) -> int:
-    """Re-queue fresh ideas that were rejected on score under a bar HIGHER than the one in force now.
+    """Re-queue fresh ideas that were rejected on score under a bar or a risk floor less permissive than today's.
 
     A re-queue re-runs the whole pipeline (case, second AI, every risk check), so it costs model money. It is only
-    worth paying when the bar has genuinely come down since the idea was judged: every score rejection records the
-    bar it was judged against, and an idea is never re-queued twice for the same bar. Rejections recorded before
-    that bar was stored carry no proof of a drop, so they are left alone. An idea is only re-queued if its recorded
-    score would clear the floor now, otherwise the re-run reaches the same verdict. The old rejection is kept and
-    marked superseded so the audit trail shows both.
+    worth paying when a threshold that rejected the idea has become more permissive since it was judged: every
+    score rejection records the bar AND the risk floor it was judged against, and an idea is never re-queued twice
+    for the same thresholds. The floor matters because the higher-risk lane can free an idea while the bar stands
+    still. Rejections recorded before the floor was stored carry no proof that it has moved, so only their bar can
+    re-open them. An idea is only re-queued if its recorded score would clear today's floor, otherwise the re-run
+    reaches the same verdict. The old rejection is kept and marked superseded so the audit trail shows both.
     """
     _, cond = cmod.current()
     wl = weekly.watchlist_now()
     since = iso(now_utc() - timedelta(hours=MAX_AGE_HOURS))
     T, N = db.trades.c, db.news_items.c
     n = 0
-    rows = db.rows(select(T.id, T.ticker, T.news_id, T.score_total, T.bar_at_reject).where(
+    rows = db.rows(select(T.id, T.ticker, T.news_id, T.score_total, T.bar_at_reject, T.floor_at_reject).where(
         T.status == "rejected", T.stage == "score", T.score_total.is_not(None), T.published_at >= since)
         .order_by(T.score_total.desc()))   # best ideas first, so a per-tick cap never spends it on the weakest
     if stats is not None:  # visible in the run log: how many fresh score-rejections were looked at, how many re-queued
@@ -199,12 +332,17 @@ def recheck_after_bar_change(stats: dict | None = None) -> int:
     for t in rows:
         on_list = wl is not None and t["ticker"] in wl
         bar = cond.min_score if on_list else min(100, cond.min_score + weekly.OFF_LIST_EXTRA_SCORE)
-        recorded = t["bar_at_reject"]
-        if recorded is None:  # judged before the bar was recorded: no proof it has come down, so no re-run
+        recorded_bar, recorded_floor = t["bar_at_reject"], t["floor_at_reject"]
+        if recorded_bar is None:  # judged before the bar was recorded: no proof it has come down, so no re-run
             if stats is not None:
                 stats["no_recorded_bar"] += 1
             continue
-        if bar >= recorded:  # the bar has not come down since this idea was judged: same verdict, no re-run
+        moved = []
+        if bar < recorded_bar:
+            moved.append(f"the bar fell from {recorded_bar} to {bar}")
+        if recorded_floor is not None and floor < recorded_floor:
+            moved.append(f"the risk floor fell from {recorded_floor} to {floor}")
+        if not moved:  # neither threshold has become more permissive: same verdict, no re-run
             if stats is not None:
                 gap = bar - t["score_total"]
                 stats["best_gap"] = gap if stats["best_gap"] is None else min(stats["best_gap"], gap)
@@ -217,11 +355,13 @@ def recheck_after_bar_change(stats: dict | None = None) -> int:
         if n >= REQUEUE_MAX_PER_TICK:
             break
         db.update_trade(t["id"], status="superseded",
-                        reject_reason=f"score {t['score_total']} was below the bar of {recorded} at the time; "
-                                      f"re-checked under today's bar of {bar}")
+                        reject_reason=f"score {t['score_total']} was rejected under a bar of {recorded_bar}"
+                                      + (f" and a risk floor of {recorded_floor}" if recorded_floor is not None else "")
+                                      + f"; re-checked because {' and '.join(moved)}")
         db.run(update(db.news_items).where(N.id == t["news_id"]).values(status="candidate", attempts=0))
-        db.log_event("info", "recheck", f"{t['ticker']}: score {t['score_total']} clears today's bar {bar} "
-                     f"(bar at rejection {recorded}); re-analysing (was {t['id']})")
+        db.log_event("info", "recheck", f"{t['ticker']}: score {t['score_total']} clears today's floor {floor} "
+                     f"(bar at rejection {recorded_bar}, floor {recorded_floor}); re-analysing because "
+                     f"{' and '.join(moved)} (was {t['id']})")
         n += 1
     return n
 
@@ -243,22 +383,13 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
         _reject(tid, r, ticker, "precheck", f"repeat story: {ticker} was already analysed from other news in the "
                 f"last {REPEAT_STORY_HOURS} hours ({earlier['id']})")
         return "rejected"
-    # 1. code pre-checks before spending on the strong model
+    # 1. the same four market rules that already ran before triage, read again on the price of this moment
     ctx = market_context(alp, ticker)
-    if "error" in ctx:
-        _reject(tid, r, ticker, "precheck", ctx["error"])
-        return "rejected"
-    if ctx["price"] < cond.min_price:
-        _reject(tid, r, ticker, "precheck", f"price ${ctx['price']:.2f} below ${cond.min_price}", ref_price=ctx["price"])
-        return "rejected"
-    if ctx["avg_dollar_volume"] < cond.min_avg_dollar_volume:
-        _reject(tid, r, ticker, "precheck", f"illiquid: avg ${ctx['avg_dollar_volume']/1e6:.1f}M/day",
-                ref_price=ctx["price"], avg_dollar_volume=ctx["avg_dollar_volume"])
-        return "rejected"
-    if not (cond.min_move_pct <= ctx["move_pct"] <= cond.max_move_pct):
-        _reject(tid, r, ticker, "precheck", f"move since prior close {ctx['move_pct']:+.2f}% outside "
-                f"[{cond.min_move_pct}, {cond.max_move_pct}] (priced in or market disagrees)",
-                ref_price=ctx["price"], move_pct=ctx["move_pct"], avg_dollar_volume=ctx["avg_dollar_volume"])
+    failed = market_precheck(ctx, cond)
+    if failed:
+        check, reason = failed
+        _reject(tid, r, ticker, "precheck", reason,
+                **{col: ctx[key] for col, key in _PRECHECK_FIELDS.get(check, ())})
         return "rejected"
     if ticker in {t.upper() for t in cond.blocked_tickers}:
         _reject(tid, r, ticker, "precheck", f"{ticker} blocked by instruction")
@@ -347,7 +478,7 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
     if score < floor:
         why = "" if on_list else f" ({ticker} is off this week's watchlist, so its bar is {bar})"
         _reject(tid, r, ticker, "score", f"score {score} below the floor {floor} (usual bar {bar}){why}",
-                bar_at_reject=bar, **common)
+                bar_at_reject=bar, floor_at_reject=floor, **common)
         return "rejected"
     higher_risk = score < bar   # under the usual bar but above the floor: bought at half size, flagged
     # 4. devil's advocate: argue against the trade; proceed only if the case for clearly wins
