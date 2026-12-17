@@ -106,7 +106,7 @@ Use the **shakedown** paper keys and set `PILOT_START=2026-12-16`, `PILOT_END=20
 ## Go-live (submit by Wed 16 Dec, midnight IST)
 
 1. Switch the keys to the **pilot** paper account and run `python scripts/setup_account.py` against it.
-2. Set `PILOT_START=2026-12-17`, `PILOT_END=2026-12-24`, `REPORT_TO=squad_1@pg27.mesaschool.co`, `AUTHORIZED_SENDERS=squad_1@pg27.mesaschool.co`, `MAIL_SINCE=2026-12-16`. If the graders' window turns out different, change only these three dates; set the end later rather than earlier.
+2. Set `PILOT_START=2026-12-16`, `PILOT_END=2026-12-31`, `REPORT_TO=squad_1@pg27.mesaschool.co`, `AUTHORIZED_SENDERS=squad_1@pg27.mesaschool.co`, `MAIL_SINCE=2026-12-16`. The window lives in one place: `settings.py` defaults to the same two dates, and every page, email and report reads them from there. If the graders' window turns out different, change only these three dates; set the end later rather than earlier.
 3. `python scripts/reset_db.py --yes-delete-everything` (with the production `DATABASE_URL`) so graders see only pilot data.
 4. Redeploy, then open `/`, `/karthik`, `/family/07` and `/owner` on a phone over mobile data.
 5. Submit the dashboard URL, this repo, the **pilot** paper key pair (through the form) and the system's email address.
