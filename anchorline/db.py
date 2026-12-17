@@ -91,6 +91,7 @@ trades = Table(
     Column("status", String(16), index=True),
     Column("stage", String(16)),           # where a rejection happened: precheck | verify | score | risk | broker
     Column("bar_at_reject", Integer),      # the score bar in force when a score rejection was recorded
+    Column("floor_at_reject", Integer),    # and the risk floor in force then: either can free the idea later
     Column("reject_reason", Text),
     Column("exit_reason", String(40)),
     Column("exit_fill_px", Float),
@@ -212,7 +213,7 @@ _engine: Engine | None = None
 
 # create_all() only creates missing tables, never missing columns, so a column added after the first deploy would
 # be absent from the live database and every insert naming it would fail. Add those on the way in.
-_LATE_COLUMNS = {"trades": {"bar_at_reject": "INTEGER"}}
+_LATE_COLUMNS = {"trades": {"bar_at_reject": "INTEGER", "floor_at_reject": "INTEGER"}}
 
 
 def _add_late_columns(eng: Engine) -> None:

@@ -115,7 +115,9 @@ def think_tick() -> dict:
         _step(res, "enrich_edgar", news.enrich_edgar)
     try:
         if time.time() < deadline - 15:
-            _step(res, "triage", judge.triage_pending, deadline)
+            pre: dict = {}
+            _step(res, "triage", judge.triage_pending, deadline, 2, pre, alp)
+            res["precheck"] = pre   # how many items each market check removed before any model call
         res["analyse"] = judge.analyse_candidates(alp, deadline)
     except llm.BudgetExceeded as e:
         res["budget"] = str(e)
