@@ -14,7 +14,7 @@ from datetime import timedelta
 from sqlalchemy import insert, select, update
 
 from . import conditions as cmod
-from . import companyinfo, db, learning, llm, weekly
+from . import companyinfo, db, learning, llm, risk, weekly
 from .alpaca import Alpaca
 from .conditions import EVENT_TYPES, FORBIDDEN_EVENT_TYPES
 from .news import MAX_AGE_HOURS, check_url
@@ -170,39 +170,58 @@ def _reject(trade_id, r, ticker, stage, reason, **extra) -> None:
 
 
 REPEAT_STORY_HOURS = 6
+REQUEUE_MAX_PER_TICK = 10   # a large bar drop must not re-run every rejection of the last MAX_AGE_HOURS at once
 
 
 def recheck_after_bar_change(stats: dict | None = None) -> int:
-    """Re-queue fresh ideas that were rejected only on score and would clear today's bar.
+    """Re-queue fresh ideas that were rejected on score under a bar HIGHER than the one in force now.
 
-    When the bar is lowered (by the committee or by us), ideas already judged under the old bar are not
-    otherwise looked at again. Each such idea goes back through the whole pipeline (case, second AI, every
-    risk check); the old rejection is kept and marked superseded so the audit trail shows both.
+    A re-queue re-runs the whole pipeline (case, second AI, every risk check), so it costs model money. It is only
+    worth paying when the bar has genuinely come down since the idea was judged: every score rejection records the
+    bar it was judged against, and an idea is never re-queued twice for the same bar. Rejections recorded before
+    that bar was stored carry no proof of a drop, so they are left alone. An idea is only re-queued if its recorded
+    score would clear the floor now, otherwise the re-run reaches the same verdict. The old rejection is kept and
+    marked superseded so the audit trail shows both.
     """
     _, cond = cmod.current()
     wl = weekly.watchlist_now()
     since = iso(now_utc() - timedelta(hours=MAX_AGE_HOURS))
     T, N = db.trades.c, db.news_items.c
     n = 0
-    rows = db.rows(select(T.id, T.ticker, T.news_id, T.score_total).where(
-        T.status == "rejected", T.stage == "score", T.score_total.is_not(None), T.published_at >= since))
+    rows = db.rows(select(T.id, T.ticker, T.news_id, T.score_total, T.bar_at_reject).where(
+        T.status == "rejected", T.stage == "score", T.score_total.is_not(None), T.published_at >= since)
+        .order_by(T.score_total.desc()))   # best ideas first, so a per-tick cap never spends it on the weakest
     if stats is not None:  # visible in the run log: how many fresh score-rejections were looked at, how many re-queued
         stats["checked"] = len(rows)
         stats["best_gap"] = None
+        stats["no_recorded_bar"] = 0
+    floor = risk.risk_floor(cond)
     for t in rows:
         on_list = wl is not None and t["ticker"] in wl
         bar = cond.min_score if on_list else min(100, cond.min_score + weekly.OFF_LIST_EXTRA_SCORE)
-        if t["score_total"] < bar:
+        recorded = t["bar_at_reject"]
+        if recorded is None:  # judged before the bar was recorded: no proof it has come down, so no re-run
+            if stats is not None:
+                stats["no_recorded_bar"] += 1
+            continue
+        if bar >= recorded:  # the bar has not come down since this idea was judged: same verdict, no re-run
             if stats is not None:
                 gap = bar - t["score_total"]
                 stats["best_gap"] = gap if stats["best_gap"] is None else min(stats["best_gap"], gap)
             continue
+        if t["score_total"] < floor:  # still under the floor today: the re-run would reject it again
+            if stats is not None:
+                gap = floor - t["score_total"]
+                stats["best_gap"] = gap if stats["best_gap"] is None else min(stats["best_gap"], gap)
+            continue
+        if n >= REQUEUE_MAX_PER_TICK:
+            break
         db.update_trade(t["id"], status="superseded",
-                        reject_reason=f"score {t['score_total']} was below the bar at the time; re-checked under "
-                                      f"today's bar of {bar}")
+                        reject_reason=f"score {t['score_total']} was below the bar of {recorded} at the time; "
+                                      f"re-checked under today's bar of {bar}")
         db.run(update(db.news_items).where(N.id == t["news_id"]).values(status="candidate", attempts=0))
-        db.log_event("info", "recheck", f"{t['ticker']}: score {t['score_total']} now clears the bar {bar}; "
-                     f"re-analysing (was {t['id']})")
+        db.log_event("info", "recheck", f"{t['ticker']}: score {t['score_total']} clears today's bar {bar} "
+                     f"(bar at rejection {recorded}); re-analysing (was {t['id']})")
         n += 1
     return n
 
@@ -324,10 +343,13 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
     if problems:
         _reject(tid, r, ticker, "verify", "; ".join(problems), **common)
         return "rejected"
-    if score < bar:
-        why = "" if on_list else f" ({ticker} is off this week's watchlist, so it needs {bar} instead of {cond.min_score})"
-        _reject(tid, r, ticker, "score", f"score {score} below minimum {bar}{why}", **common)
+    floor = risk.risk_floor(cond)
+    if score < floor:
+        why = "" if on_list else f" ({ticker} is off this week's watchlist, so its bar is {bar})"
+        _reject(tid, r, ticker, "score", f"score {score} below the floor {floor} (usual bar {bar}){why}",
+                bar_at_reject=bar, **common)
         return "rejected"
+    higher_risk = score < bar   # under the usual bar but above the floor: bought at half size, flagged
     # 4. devil's advocate: argue against the trade; proceed only if the case for clearly wins
     adv_user = (
         f"Proposed BUY of {ticker} ({out.company}), event type {out.event_type}.\n"
@@ -351,7 +373,12 @@ def analyse_one(alp: Alpaca, r: dict) -> str:
         _reject(tid, r, ticker, "advocate", f"the case against was as strong as the case for ({who}). Against: "
                 f"{adv.case_against}", **common)
         return "rejected"
-    reason = (f"Bought {ticker} ({out.company}) because {out.event_summary} "
+    risk_note = ""
+    if higher_risk:
+        why = "" if on_list else f" ({ticker} is off this week's watchlist)"
+        risk_note = (f"{risk.HIGHER_RISK_TAG} score {score} is under the usual bar of {bar}{why}, "
+                     f"so it was bought at half the normal size. ")
+    reason = (f"{risk_note}Bought {ticker} ({out.company}) because {out.event_summary} "
               f"[{r['source_name']}, {fmt_et(parse_iso(r['published_at']))}]: \"{out.quote.strip()}\" "
               f"Link: {r['url']} . {out.thesis} Score {score}/100 "
               f"(materiality {out.scores.materiality}, surprise {out.scores.surprise}, source {out.scores.source_quality}, "

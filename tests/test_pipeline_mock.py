@@ -13,7 +13,7 @@ import pytest
 from anchorline import db, execution, judge, learning, weekly
 from anchorline.prompts import AdvocateOut, Scores, ThesisOut, WatchItem, WeeklyThemeOut
 from anchorline.settings import reload
-from anchorline.timeutil import ET, iso, weekday_sessions
+from anchorline.timeutil import ET, iso, now_utc, weekday_sessions
 
 ARTICLE = ("Acme Industrial Corp today raised its full-year 2026 revenue guidance to $4.2 billion, up from $3.9 billion. "
            "The company cited stronger aerospace orders and said demand remained robust into the fourth quarter. " * 3)
@@ -224,15 +224,16 @@ def _candidate(news_id, url, content_hash):
                                   "ticker": "ACME", "event_type": "guidance_raise", "attempts": 0})
 
 
-def test_ticker_off_this_weeks_watchlist_needs_a_higher_score(env):
+def test_ticker_off_this_weeks_watchlist_is_bought_flagged_higher_risk(env):
     db.kv_set(f"theme:{weekly.week_key(MONDAY)}",
               {"theme": "Oil costs", "rationale": "x", "watchlist": ["BETA"]})
     _candidate("alp:10", "https://example.com/c", "h10")
     judge.analyse_candidates(env, time.time() + 100)
     t = db.rows(db.trades.select())[0]
-    # the fake thesis scores 68: enough on the list (65), not off it (70)
-    assert t["status"] == "rejected" and t["stage"] == "score"
-    assert "off this week's watchlist, so it needs 70 instead of 65" in t["reject_reason"]
+    # the fake thesis scores 68: enough on the list (65), under the off-list bar (70) but above the floor (50)
+    assert t["status"] == "proposed"
+    assert t["reason_text"].startswith("HIGHER RISK: score 68 is under the usual bar of 70")
+    assert "half the normal size" in t["reason_text"]
 
 
 def test_off_list_idea_still_trades_when_it_clears_the_higher_bar(env, monkeypatch):
@@ -245,12 +246,28 @@ def test_off_list_idea_still_trades_when_it_clears_the_higher_bar(env, monkeypat
     assert t["status"] == "proposed" and "off the watchlist; bar 68" in t["reason_text"]
 
 
-def test_no_theme_yet_means_every_idea_needs_the_higher_score(env):
+def test_no_theme_yet_means_every_idea_is_flagged_higher_risk(env):
     db.run(db.kv.delete().where(db.kv.c.key == f"theme:{weekly.week_key(MONDAY)}"))
     _candidate("alp:11", "https://example.com/d", "h11")
     judge.analyse_candidates(env, time.time() + 100)
     t = db.rows(db.trades.select())[0]
-    assert t["status"] == "rejected" and t["stage"] == "score" and "needs 70" in t["reject_reason"]
+    # no theme: the bar is 70, the fake thesis scores 68, so it is bought at half size and flagged
+    assert t["status"] == "proposed" and t["reason_text"].startswith("HIGHER RISK:")
+
+
+def test_idea_below_the_floor_is_still_rejected(env, monkeypatch):
+    def low(*a, **k):
+        out, c = fake_thesis()
+        out.scores = out.scores.model_copy(update={"materiality": 12, "surprise": 10, "source_quality": 10,
+                                                   "mechanism": 8, "price_volume": 5, "risk_penalty": 0})
+        return out, c
+    monkeypatch.setattr(judge.llm, "call_json", low)
+    _candidate("alp:17", "https://example.com/j", "h17")
+    judge.analyse_candidates(env, time.time() + 100)
+    t = db.rows(db.trades.select())[0]
+    assert t["status"] == "rejected" and t["stage"] == "score"
+    assert "below the floor 50" in t["reject_reason"]
+    assert t["bar_at_reject"] == 65   # the bar it was judged against is recorded for the re-check
 
 
 def test_devils_advocate_can_stop_a_trade(env, monkeypatch):
@@ -344,20 +361,76 @@ def test_slow_news_link_is_retried_before_rejecting(env, monkeypatch):
     assert n["status"] == "candidate" and n["attempts"] == 1
 
 
-def test_idea_rejected_under_an_old_bar_is_rechecked_when_the_bar_drops(env, monkeypatch):
-    db.kv_set(f"theme:{weekly.week_key(MONDAY)}", {"theme": "Oil costs", "rationale": "x", "watchlist": ["BETA"]})
-    monkeypatch.setattr(weekly, "OFF_LIST_EXTRA_SCORE", 10)  # old bar 75; the fake thesis scores 68
-    _candidate("alp:20", "https://example.com/r", "h20")
-    judge.analyse_candidates(env, time.time() + 100)
-    old = db.rows(db.trades.select())[0]
-    assert old["status"] == "rejected" and old["stage"] == "score"
-    assert judge.recheck_after_bar_change() == 0  # still below 75: nothing to re-check
+def _score_rejection(tid: str, score: int, bar: int | None, ticker: str = "ACME") -> None:
+    """A trade the pipeline rejected on score, as the judge writes it (news item included)."""
+    db.try_insert(db.news_items, {"id": f"alp:{tid}", "source": "alpaca_news", "source_name": "benzinga",
+                                  "headline": "Acme raises FY guidance", "summary": "", "url": "https://example.com/z",
+                                  "symbols": json.dumps([ticker]), "published_at": iso(datetime.now(ET)),
+                                  "content": ARTICLE, "content_hash": tid, "status": "analysed", "ticker": ticker,
+                                  "event_type": "guidance_raise", "attempts": 0})
+    db.try_insert(db.trades, dict(id=tid, news_id=f"alp:{tid}", ticker=ticker, source_name="benzinga",
+                                  source_url="https://example.com/z", published_at=iso(datetime.now(ET)),
+                                  status="rejected", stage="score", score_total=score, bar_at_reject=bar,
+                                  reject_reason=f"score {score} below the floor 50 (usual bar {bar})",
+                                  created_at=iso(now_utc()), updated_at=iso(now_utc())))
 
-    monkeypatch.setattr(weekly, "OFF_LIST_EXTRA_SCORE", 3)  # bar drops to 68
+
+def test_recheck_leaves_ideas_alone_when_the_bar_has_not_changed(env):
+    _score_rejection("T-same", score=60, bar=65)   # judged under the bar in force now
+    rc: dict = {}
+    assert judge.recheck_after_bar_change(rc) == 0
+    assert rc["checked"] == 1
+    assert db.rows(db.trades.select())[0]["status"] == "rejected"
+
+
+def test_recheck_requeues_when_the_bar_has_come_down(env):
+    _score_rejection("T-old", score=60, bar=75)    # rejected when the bar was 75; it is 65 now
     assert judge.recheck_after_bar_change() == 1
+    row = db.rows(db.trades.select())[0]
+    assert row["status"] == "superseded" and "bar of 75" in row["reject_reason"]
+    news = db.one(db.news_items.select().where(db.news_items.c.id == "alp:T-old"))
+    assert news["status"] == "candidate" and news["attempts"] == 0
+
+
+def test_recheck_never_requeues_twice_for_the_same_bar(env):
+    _score_rejection("T-old", score=60, bar=75)
+    assert judge.recheck_after_bar_change() == 1
+    # the re-run is rejected again, now judged under today's bar: the bar has not moved since, so it stays put
+    _score_rejection("T-again", score=60, bar=65)
+    assert judge.recheck_after_bar_change() == 0
+    assert db.one(db.trades.select().where(db.trades.c.id == "T-again"))["status"] == "rejected"
+
+
+def test_recheck_leaves_rejections_with_no_recorded_bar_alone(env):
+    _score_rejection("T-legacy", score=60, bar=None)   # judged before the bar was recorded
+    rc: dict = {}
+    assert judge.recheck_after_bar_change(rc) == 0
+    assert rc["no_recorded_bar"] == 1
+
+
+def test_recheck_does_not_requeue_an_idea_still_under_the_floor(env):
+    _score_rejection("T-low", score=45, bar=75)     # the bar fell to 65, but 45 is still under the floor of 50
+    assert judge.recheck_after_bar_change() == 0
+
+
+def test_recheck_is_capped_per_tick(env):
+    for i in range(judge.REQUEUE_MAX_PER_TICK + 5):
+        _score_rejection(f"T-cap{i:02d}", score=60, bar=75)
+    assert judge.recheck_after_bar_change() == judge.REQUEUE_MAX_PER_TICK
+
+
+def test_higher_risk_trade_is_bought_at_half_size_and_flagged_in_the_report(env, monkeypatch):
+    from anchorline import report
+    db.kv_set(f"theme:{weekly.week_key(MONDAY)}",
+              {"theme": "Oil costs", "rationale": "x", "watchlist": ["BETA"]})
+    _candidate("alp:16", "https://example.com/i", "h16")
     judge.analyse_candidates(env, time.time() + 100)
-    rows = {r["id"]: r for r in db.rows(db.trades.select())}
-    assert rows[old["id"]]["status"] == "superseded" and "re-checked" in rows[old["id"]]["reject_reason"]
-    new = [r for r in rows.values() if r["id"] != old["id"]]
-    assert len(new) == 1 and new[0]["status"] == "proposed"  # not blocked as a repeat story
-    assert judge.recheck_after_bar_change() == 0  # never loops
+    monkeypatch.setattr(execution, "now_et", lambda: at(date(2026, 12, 14), 10, 0))
+    assert execution.enter_pending(env)["submitted"] == 1
+    t = db.rows(db.trades.select())[0]
+    assert t["size_pct"] < 3      # a normal 68-score buy is about 4-5% of the portfolio
+    env.fill(t["entry_order_id"], 51.1, "2026-12-14T15:05:00Z")
+    execution.reconcile(env)
+    monkeypatch.setattr(report, "_alp", lambda: env)
+    _, body = report.build_report("daily")
+    assert "RISK FLAG: 1 trade(s) bought under" in body and "[HIGHER RISK, half size]" in body

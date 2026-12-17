@@ -16,6 +16,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import func, select
 
 from . import db
+from .risk import HIGHER_RISK_TAG, risk_floor
 from .settings import settings
 from .timeutil import ET, IST, fmt_et, iso, now_et, now_utc, parse_iso, weekday_sessions
 
@@ -116,7 +117,8 @@ FUNNEL = [
     ("analysed", "Opportunities analysed", "Live price and liquidity pre-check run"),
     ("thesis", "Theses generated", "Strong model wrote a buy thesis"),
     ("verified", "Source & quote verified", "Quote found verbatim in the article"),
-    ("scored", "Cleared the score bar", "At or above the bar: the committee's minimum, +5 for stocks off this week's watchlist"),
+    ("scored", "Cleared the score bar", "At or above the bar: the committee's minimum, or the half-size "
+                                        "higher-risk lane down to the floor"),
     ("approved", "Risk approved", "Deterministic risk engine said yes"),
     ("executed", "Orders filled", "Alpaca paper fill received"),
 ]
@@ -325,11 +327,14 @@ def risk_view(g: dict, flags: dict) -> dict:
             "Largest open position's market value ÷ portfolio equity. New entries are capped lower so price moves cannot push a stock past the limit.",
             rule=f"New entries ≤ {cond.max_entry_pct:g}%"),
         row("entry", "Entry allocation", None, "4% · 6% · 8%", "by score & source trust", True, False,
-            f"Score {cond.min_score}–74 → 4%, 75–84 → 6%, 85+ → 8%, then × source-trust multiplier (0.8×–1.2×) × size multiplier {cond.size_multiplier:g}, capped at {cond.max_entry_pct:g}%."),
+            f"Score {cond.min_score}–74 → 4%, 75–84 → 6%, 85+ → 8%; higher-risk ideas (under the bar, down to "
+            f"{risk_floor(cond)}) get half, then × source-trust multiplier (0.8×–1.2×) × size multiplier "
+            f"{cond.size_multiplier:g}, capped at {cond.max_entry_pct:g}%."),
         row("cash", "Cash floor", a["cash_pct"], f"{a['cash_pct']:.1f}%", f"≥ {cond.min_cash_pct:g}%",
             a["cash_pct"] >= cond.min_cash_pct, a["cash_pct"] < cond.min_cash_pct + 5,
             "Cash ÷ equity. An order is refused if it would push cash below the floor."),
-        row("score", "Minimum investment score", None, f"{cond.min_score}", f"≥ {cond.min_score} / 100", True, False,
+        row("score", "Minimum investment score", None, f"{cond.min_score}",
+            f"≥ {cond.min_score} / 100 (higher-risk floor {risk_floor(cond)})", True, False,
             "Six-part rubric: materiality 25, surprise 20, source 15, mechanism 15, price/volume 15, minus risk penalty."),
         row("stop", "Stop-loss", None, f"−{cond.stop_loss_pct:g}%", "bracket order at broker", True, False,
             "Placed with every entry as a server-side bracket leg at Alpaca, so it works even if our jobs stop."),
@@ -394,7 +399,8 @@ def briefing(g: dict, fun: list[dict], clock: dict, risk: dict) -> dict:
     lines.append(f"{f['collected']:,} news items and filings collected; {f['screened']:,} screened, "
                  f"{f['relevant']:,} judged company-specific and relevant.")
     rej = f["analysed"] - f["executed"] - (len(g["submitted"]))
-    lines.append(f"{f['analysed']} opportunities evaluated, {f['scored']} cleared the score bar of {g['cond'].min_score}, "
+    lines.append(f"{f['analysed']} opportunities evaluated, {f['scored']} passed the score check "
+                 f"({g['cond'].min_score}+ full size, {risk_floor(g['cond'])}+ half size and flagged higher risk), "
                  f"{f['executed']} filled" + (f", {max(rej, 0)} rejected with reasons." if f["analysed"] else "."))
     if g["open"]:
         lines.append(f"{len(g['open'])} position{'s' if len(g['open']) != 1 else ''} open, "
@@ -818,7 +824,10 @@ def trail(t: dict, min_score: int | None = None) -> list[dict]:
         "Fast model flagged it as about one company, recent and tradeable.",
         (f"Price ${t['ref_price']:.2f}" if t.get("ref_price") else "Price, liquidity and repeat-story checks")
         + (f" · moved {t['move_pct']:+.1f}% since prior close" if t.get("move_pct") is not None else ""),
-        (f"Scored {t['score_total']} / 100" + (f" (needs {min_score})" if min_score else "") + (f". {t['thesis'][:200]}" if t.get("thesis") else ""))
+        (f"Scored {t['score_total']} / 100"
+         + (" (under the usual bar: half size, flagged higher risk)" if (t.get("reason_text") or "").startswith(HIGHER_RISK_TAG)
+            else (f" (needs {min_score})" if min_score else ""))
+         + (f". {t['thesis'][:200]}" if t.get("thesis") else ""))
         if t.get("score_total") is not None else "Strong model writes the case and scores it out of 100.",
         f"“{t['quote'][:160]}”" if t.get("quote") else "The quote must appear word for word in the article.",
         _second_check(t) or "A second model is asked to argue against the trade.",

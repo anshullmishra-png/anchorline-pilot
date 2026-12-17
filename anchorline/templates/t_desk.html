@@ -36,7 +36,7 @@
       <div><span class="chip ok">CODE</span> <b>Pre-check</b> <span class="ink2">— price ≥ ${{ c.min_price|round(0)|int }}, liquidity ≥ ${{ (c.min_avg_dollar_volume/1e6)|round(0)|int }}M/day, move {{ c.min_move_pct|round(0)|int }}% to +{{ c.max_move_pct|round(0)|int }}%.</span></div>
       <div><span class="chip gold">AI</span> <b>Thesis</b> <span class="ink2">— strong model writes the case and scores a 100-point rubric.</span></div>
       <div><span class="chip ok">CODE</span> <b>Verification</b> <span class="ink2">— link must be public and the quote must appear verbatim in the article.</span></div>
-      <div><span class="chip ok">CODE</span> <b>Risk engine</b> <span class="ink2">— score ≥ {{ c.min_score }}, cash floor, {{ c.max_position_pct|round(0)|int }}% cap, entry window, kill switches; sizes 4/6/8%.</span></div>
+      <div><span class="chip ok">CODE</span> <b>Risk engine</b> <span class="ink2">— score ≥ {{ c.min_score }} (or ≥ {{ risk_floor(c) }} at half size, flagged higher risk), cash floor, {{ c.max_position_pct|round(0)|int }}% cap, entry window, kill switches; sizes 4/6/8%.</span></div>
       <div class="note">The AI can never place, size or exit an order. It only proposes.</div>
     </div>
   </div>
@@ -60,7 +60,7 @@
     <a class="idea" href="{{ link('/karthik/idea/' ~ t.id) }}" data-row="ideas" data-dec="{{ lab.split(' ')[0]|lower }}" data-stage="{{ t.stage or '' }}" data-ev="{{ t.event_type or '' }}" data-score="{{ t.score_total or 0 }}" data-reached="{{ v.reached(t) }}">
       <div class="top1">
         <div class="ring" style="--p:{{ t.score_total or 0 }};--c:{{ 'var(--green)' if (t.score_total or 0) >= c.min_score else ('var(--amber)' if (t.score_total or 0) >= c.min_score - 15 else 'var(--mute)') }}"><span>{{ t.score_total if t.score_total is not none else '–' }}</span></div>
-        <div style="min-width:0"><div><span class="tick">{{ t.ticker }}</span> {% if t.event_type %}<span class="chip info" style="margin-left:4px">{{ t.event_type|replace('_',' ') }}</span>{% endif %}</div><div class="co">{{ t.company or t.source_name or '' }}</div></div>
+        <div style="min-width:0"><div><span class="tick">{{ t.ticker }}</span> {% if t.event_type %}<span class="chip info" style="margin-left:4px">{{ t.event_type|replace('_',' ') }}</span>{% endif %}{% if t.higher_risk %} <span class="hrisk" title="Scored under the usual bar, so it is bought at half the normal size">Higher risk</span>{% endif %}</div><div class="co">{{ t.company or t.source_name or '' }}</div></div>
         <span class="chip {{ cls }}" style="margin-left:auto">{{ lab }}</span>
       </div>
       <div class="hl">{{ (t.headline or '—')|truncate(140) }}</div>

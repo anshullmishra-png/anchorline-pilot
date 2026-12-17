@@ -38,14 +38,14 @@
   <table class="t"><thead><tr><th>Company</th><th>Ticker</th><th class="n">Qty</th><th class="n">Entry</th><th class="n">Current</th><th class="n">Value</th><th class="n">Alloc.</th><th class="n">Unrealised</th><th class="n">Stop-loss</th><th class="n">Take-profit</th><th>Sell-by</th><th>Status</th></tr></thead><tbody>
   {% for t in g.open %}{% set cur = (t.market_value / t.qty) if t.market_value and t.qty else none %}
     <tr class="click" onclick="location.href='{{ link('/karthik/idea/' ~ t.id) }}'">
-      <td>{{ t.company or '—' }}<div class="sub">{{ t.sector or '' }}</div></td><td><span class="tick box">{{ t.ticker }}</span></td>
+      <td>{{ t.company or '—' }}<div class="sub">{{ t.sector or '' }}</div></td><td><span class="tick box">{{ t.ticker }}</span>{% if t.higher_risk %} <span class="hrisk" title="Scored under the usual bar, so it was bought at half the normal size">Higher risk</span>{% endif %}</td>
       <td class="n">{{ t.qty }}</td><td class="n">{{ t.entry_fill_px|money }}</td><td class="n">{{ cur|money }}</td><td class="n">{{ t.market_value|money }}</td>
       <td class="n">{{ '%.1f'|format(t.weight_pct or 0) }}%<div class="meter" style="margin-top:4px"><i style="width:{{ (t.weight_pct or 0) * 10 }}%"></i></div></td>
       <td class="n {{ 'pos' if (t.unrealized_pl or 0) >= 0 else 'neg' }}">{{ t.unrealized_pl|spnl }}<div class="sub">{{ t.unrealized_pct|pct }}</div></td>
       <td class="n neg">{{ t.stop_px|money }}</td><td class="n pos">{{ t.target_px|money }}</td><td class="mono">{{ t.exit_deadline }}<div class="sub">15:30 ET</div></td>
       <td><span class="chip {{ 'ok' if t.status == 'open' else 'pend' }}">{{ t.status }}</span></td></tr>
   {% endfor %}
-  {% for t in g.submitted %}<tr class="click" onclick="location.href='{{ link('/karthik/idea/' ~ t.id) }}'"><td>{{ t.company or '—' }}</td><td><span class="tick box">{{ t.ticker }}</span></td><td class="n">{{ t.qty }}</td><td class="n mute">limit {{ t.limit_px|money }}</td><td class="n">—</td><td class="n">—</td><td class="n">{{ '%.1f'|format(t.size_pct or 0) }}%</td><td class="n">—</td><td class="n neg">{{ t.stop_px|money }}</td><td class="n pos">{{ t.target_px|money }}</td><td class="mono">{{ t.exit_deadline }}</td><td><span class="chip pend">order working</span></td></tr>{% endfor %}
+  {% for t in g.submitted %}<tr class="click" onclick="location.href='{{ link('/karthik/idea/' ~ t.id) }}'"><td>{{ t.company or '—' }}</td><td><span class="tick box">{{ t.ticker }}</span>{% if t.higher_risk %} <span class="hrisk" title="Scored under the usual bar, so it is bought at half the normal size">Higher risk</span>{% endif %}</td><td class="n">{{ t.qty }}</td><td class="n mute">limit {{ t.limit_px|money }}</td><td class="n">—</td><td class="n">—</td><td class="n">{{ '%.1f'|format(t.size_pct or 0) }}%</td><td class="n">—</td><td class="n neg">{{ t.stop_px|money }}</td><td class="n pos">{{ t.target_px|money }}</td><td class="mono">{{ t.exit_deadline }}</td><td><span class="chip pend">order working</span></td></tr>{% endfor %}
   </tbody></table>
   {% else %}<div class="empty"><b>No open positions</b>Capital is in cash. Positions appear here the moment Alpaca confirms a fill.</div>{% endif %}
   </div>
@@ -55,7 +55,7 @@
   <div class="hd"><h3>Trade history</h3><div class="meta">{{ g.closed_all|length }} closed · returns compared with SPY over the same holding period</div></div>
   <div class="bd tight tw">
   {% if g.closed_all %}<table class="t"><thead><tr><th>Ticker</th><th>Entered</th><th>Exited</th><th class="n">Qty</th><th class="n">Entry → Exit</th><th class="n">P&amp;L</th><th class="n">Return</th><th class="n">vs SPY</th><th>Exit reason</th><th class="n">Score</th></tr></thead><tbody>
-  {% for t in g.closed_all|reverse %}<tr class="click" onclick="location.href='{{ link('/karthik/idea/' ~ t.id) }}'"><td><span class="tick">{{ t.ticker }}</span></td><td class="mono mute">{{ t.entry_filled_at|dhm }}</td><td class="mono mute">{{ t.exit_filled_at|dhm }}</td><td class="n">{{ t.qty }}</td>
+  {% for t in g.closed_all|reverse %}<tr class="click" onclick="location.href='{{ link('/karthik/idea/' ~ t.id) }}'"><td><span class="tick">{{ t.ticker }}</span>{% if t.higher_risk %} <span class="hrisk" title="Scored under the usual bar, so it was bought at half the normal size">Higher risk</span>{% endif %}</td><td class="mono mute">{{ t.entry_filled_at|dhm }}</td><td class="mono mute">{{ t.exit_filled_at|dhm }}</td><td class="n">{{ t.qty }}</td>
     <td class="n">{{ t.entry_fill_px|money }} → {{ t.exit_fill_px|money }}</td><td class="n {{ 'pos' if (t.pnl_usd or 0) >= 0 else 'neg' }}">{{ t.pnl_usd|spnl }}</td><td class="n {{ 'pos' if (t.ret_pct or 0) >= 0 else 'neg' }}">{{ t.ret_pct|pct }}</td>
     <td class="n {{ 'pos' if (t.abnormal_ret_pct or 0) >= 0 else 'neg' }}">{{ t.abnormal_ret_pct|pct }}</td><td><span class="chip">{{ (t.exit_reason or '')|replace('_',' ') }}</span></td><td class="n">{{ t.score_total }}</td></tr>{% endfor %}
   </tbody></table>

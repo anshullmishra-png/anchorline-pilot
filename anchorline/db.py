@@ -20,7 +20,9 @@ from sqlalchemy import (
     create_engine,
     delete,
     insert,
+    inspect,
     select,
+    text,
     update,
 )
 from sqlalchemy.engine import Engine
@@ -88,6 +90,7 @@ trades = Table(
     # proposed | submitting | submitted | open | exiting | closed | rejected | unfilled | expired
     Column("status", String(16), index=True),
     Column("stage", String(16)),           # where a rejection happened: precheck | verify | score | risk | broker
+    Column("bar_at_reject", Integer),      # the score bar in force when a score rejection was recorded
     Column("reject_reason", Text),
     Column("exit_reason", String(40)),
     Column("exit_fill_px", Float),
@@ -207,6 +210,26 @@ events = Table(  # human-readable audit log: breaches, halts, errors, notable ac
 
 _engine: Engine | None = None
 
+# create_all() only creates missing tables, never missing columns, so a column added after the first deploy would
+# be absent from the live database and every insert naming it would fail. Add those on the way in.
+_LATE_COLUMNS = {"trades": {"bar_at_reject": "INTEGER"}}
+
+
+def _add_late_columns(eng: Engine) -> None:
+    for table, columns in _LATE_COLUMNS.items():
+        try:
+            have = {c["name"] for c in inspect(eng).get_columns(table)}
+        except Exception:  # table not created yet (create_all runs first): nothing to add
+            continue
+        for name, ddl in columns.items():
+            if name in have:
+                continue
+            try:
+                with eng.begin() as c:
+                    c.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {ddl}"))
+            except Exception:  # another instance added it first, or no DDL rights: the insert reports it loudly
+                pass
+
 
 def _normalise_url(url: str) -> str:
     for prefix in ("postgres://", "postgresql://"):
@@ -224,6 +247,7 @@ def engine() -> Engine:
         else:
             _engine = _pooled(url)
         md.create_all(_engine)
+        _add_late_columns(_engine)
     return _engine
 
 
@@ -261,6 +285,7 @@ def use_engine(url: str) -> Engine:
     else:
         _engine = _pooled(url)
     md.create_all(_engine)
+    _add_late_columns(_engine)
     return _engine
 
 

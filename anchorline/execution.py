@@ -12,7 +12,7 @@ from sqlalchemy import select
 from . import conditions as cmod
 from . import db, learning
 from .alpaca import Alpaca, AlpacaError
-from .risk import Book, OpenTrade, Proposal, bracket_prices, breaches, check_entry, exit_actions, untracked_symbols
+from .risk import HIGHER_RISK_TAG, Book, OpenTrade, Proposal, bracket_prices, breaches, check_entry, exit_actions, untracked_symbols
 from .settings import settings
 from .timeutil import ET, at_et, et_day_start_utc_iso, iso, now_et, now_utc, nth_session, parse_iso, weekday_sessions
 
@@ -122,7 +122,8 @@ def enter_pending(alp: Alpaca) -> dict:
             move_now = (float(last) / prev_close - 1) * 100 if prev_close else 0.0
             prop = Proposal(ticker=p["ticker"], score_total=p["score_total"] or 0, trust=p["trust_at_entry"] or 0.5,
                             price=limit_px, avg_dollar_volume=p["avg_dollar_volume"] or 0, move_pct=move_now,
-                            event_type=p["event_type"] or "", sector=p["sector"] or "")
+                            event_type=p["event_type"] or "", sector=p["sector"] or "",
+                            higher_risk=(p["reason_text"] or "").startswith(HIGHER_RISK_TAG))
             dec = check_entry(prop, book, cond, now, is_last_day=(now.date() == s.pilot_end))
             if not dec.approved:
                 waitable = ("outside the entry window", "max open positions", "cash floor", "daily loss halt",
