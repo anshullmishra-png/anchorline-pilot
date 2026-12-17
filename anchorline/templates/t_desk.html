@@ -66,6 +66,7 @@
       <div class="hl">{{ (t.headline or '—')|truncate(140) }}</div>
       <div class="meta2">{{ t.source_name or '?' }} · published {{ t.published_at|dhm }} ET · {{ v.source_tier(t.source_name)[0] }}</div>
       {% if lab == 'Rejected' %}<div class="why rej"><b class="neg">Stopped at: {{ t.stage or t.status }}</b><br>{{ t.reject_reason|truncate(160) }}</div>
+      {% elif lab == 'Re-checked' %}<div class="why pend"><b>Re-checked under a lower bar</b><br>{{ t.reject_reason|truncate(160) }}</div>
       {% elif t.thesis %}<div class="why {{ cls }}">{{ t.thesis|truncate(170) }}</div>{% endif %}
       {% if sc %}<div class="rub">
         {% for k, mx, lb in [('materiality',25,'MAT'),('surprise',20,'SUR'),('source_quality',15,'SRC'),('mechanism',15,'MEC'),('price_volume',15,'P/V')] %}<div><i><b style="width:{{ (sc[k] or 0) / mx * 100 }}%"></b></i>{{ lb }} {{ sc[k] }}</div>{% endfor %}
