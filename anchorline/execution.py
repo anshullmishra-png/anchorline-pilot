@@ -105,6 +105,23 @@ def _first_session_since(alp: Alpaca, born: datetime) -> date | None:
 
 # ---------------- entries ----------------
 
+def prior_close(alp: Alpaca, ticker: str, today: date, fallback: float) -> float:
+    """The last completed session's close before today: the base the "already up / down" check measures from.
+
+    The move rule means "since the prior close", which is how the analysis measured it. A proposal written after
+    Thursday's close stores Thursday's move against Wednesday's close; deriving the base from those at Friday's open
+    measured two sessions of movement against a one-session limit, and a rejection there is final. Same daily-bar
+    source as the analysis; the stored base is used only if the bars cannot be read.
+    """
+    try:
+        hist = [b for b in (alp.daily_bars(ticker) or []) if str(b["t"])[:10] < today.isoformat()]
+        if hist and float(hist[-1]["c"]) > 0:
+            return float(hist[-1]["c"])
+    except Exception:
+        pass
+    return fallback
+
+
 def enter_pending(alp: Alpaca) -> dict:
     stats = {"submitted": 0, "rejected": 0, "expired": 0}
     s = settings()
@@ -137,7 +154,10 @@ def enter_pending(alp: Alpaca) -> dict:
             ask = (snap.get("latestQuote") or {}).get("ap") or 0
             ref = max(float(last), float(ask or 0)) if ask and float(ask) < float(last) * 1.02 else float(last)
             limit_px = round(ref * 1.003, 2)
-            prev_close = p["ref_price"] / (1 + (p["move_pct"] or 0) / 100) if p["ref_price"] else limit_px
+            # the close the idea was measured from, derived back from its stored price and move: only a fallback,
+            # because for an idea written after the close it is the session BEFORE yesterday's
+            stored_base = p["ref_price"] / (1 + (p["move_pct"] or 0) / 100) if p["ref_price"] else limit_px
+            prev_close = prior_close(alp, p["ticker"], now.date(), stored_base)
             move_now = (float(last) / prev_close - 1) * 100 if prev_close else 0.0
             prop = Proposal(ticker=p["ticker"], score_total=p["score_total"] or 0, trust=p["trust_at_entry"] or 0.5,
                             price=limit_px, avg_dollar_volume=p["avg_dollar_volume"] or 0, move_pct=move_now,
