@@ -116,7 +116,7 @@ def test_analyse_tick_screens_news_when_no_idea_is_waiting(monkeypatch):
     seen = []
     monkeypatch.setattr(judge, "triage_pending", lambda deadline: seen.append("triage") or 3)
     monkeypatch.setattr(judge, "analyse_candidates", lambda alp, deadline, workers=1: seen.append("analyse") or {})
-    monkeypatch.setattr("anchorline.alpaca.Alpaca", lambda: object())
+    monkeypatch.setattr("anchorline.alpaca.Alpaca", lambda: type("Open", (), {"clock": lambda self: {"is_open": True}})())
     res = jobs.analyse_tick()
     assert seen == ["triage", "analyse"] and res["triage"] == 3
     # with a screened idea waiting, it goes straight to analysis

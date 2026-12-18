@@ -3,6 +3,11 @@
 fast tick (every 2 min):  inbox -> reconcile -> exits/guards -> entries -> snapshot -> report
 think tick (every 3 min): ingest news -> fetch filings -> triage -> analyse what time is left
 analyse tick (every 2 min): analyse the newest candidates, several in parallel
+
+AI work (triage, analysis, the weekly theme) runs only while the market is open: off-hours ideas cannot be bought
+until the next session anyway, and the schedulers tick around the clock. Off-hours, think still collects news (free)
+and both jobs still check in, so the watchdogs see a healthy system and send no alerts. AI_OFF_HOURS=true restores
+around-the-clock analysis. The fast tick (inbox, daily report, end-of-day snapshot) is unchanged.
 """
 from __future__ import annotations
 
@@ -34,6 +39,17 @@ def _step(results: dict, name: str, fn, *args):
     except Exception as e:  # one failing step never blocks the others
         results[name] = f"ERROR {e.__class__.__name__}: {e}"
         db.log_event("error", f"step_{name}", f"{e}\n{traceback.format_exc()[-1500:]}")
+
+
+def _ai_allowed(alp) -> bool:
+    """True while the market is open (the broker's clock, so holidays count), or always with AI_OFF_HOURS=true.
+    If the clock cannot be read, no AI is spent: nothing could be bought then anyway."""
+    if settings().ai_off_hours:
+        return True
+    try:
+        return bool(alp.clock().get("is_open"))
+    except Exception:
+        return False
 
 
 def _record(job: str, started: str, results: dict) -> None:
@@ -110,9 +126,14 @@ def think_tick() -> dict:
         return res
     _step(res, "ingest_alpaca", news.ingest_alpaca, alp, 6, t0 + 20)  # at most ~20 s of news per tick
     _step(res, "ingest_edgar", news.ingest_edgar)
-    _step(res, "weekly_theme", weekly.ensure_theme)  # once per ISO week; sets the watchlist
     if time.time() < deadline - 10:
         _step(res, "enrich_edgar", news.enrich_edgar)
+    if not _ai_allowed(alp):
+        res["ai"] = "skipped: market closed (news collected, no AI calls)"
+        res["seconds"] = round(time.time() - t0, 1)
+        _record("think", started, res)
+        return res
+    _step(res, "weekly_theme", weekly.ensure_theme)  # once per ISO week; sets the watchlist
     try:
         if time.time() < deadline - 15:
             pre: dict = {}
@@ -141,13 +162,23 @@ def analyse_tick(workers: int = 4) -> dict:
     started = iso(now_utc())
     res: dict = {}
     try:
+        alp = Alpaca()
+    except Exception as e:
+        res["broker"] = f"ERROR {e}"
+        _record("analyse", started, res)
+        return res
+    if not _ai_allowed(alp):
+        res["ai"] = "skipped: market closed (no AI calls)"
+        _record("analyse", started, res)
+        return res
+    try:
         # Screening (triage) used to run only at the end of the think tick, which news reading often filled,
         # so nothing got screened. Here: when no screened idea is waiting, screen first, then analyse.
         rc: dict = {}
         res["recheck"] = {"requeued": judge.recheck_after_bar_change(rc), **rc}
         if not db.one(select(db.news_items.c.id).where(db.news_items.c.status == "candidate").limit(1)):
             res["triage"] = judge.triage_pending(deadline)
-        res["analyse"] = judge.analyse_candidates(Alpaca(), deadline, workers=workers)
+        res["analyse"] = judge.analyse_candidates(alp, deadline, workers=workers)
     except llm.BudgetExceeded as e:
         res["budget"] = str(e)
         _budget_notice(e)
