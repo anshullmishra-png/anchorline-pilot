@@ -93,3 +93,16 @@ def test_no_stage_shows_more_than_the_one_above_it(tmp_path):
     _trade("T3", "n3", stage="precheck", reject_reason="illiquid")
     counts = [s["n"] for s in views.funnel(since)]
     assert all(b <= a for a, b in zip(counts, counts[1:])), counts
+
+
+def test_an_idea_whose_item_has_moved_on_is_still_a_relevant_event(tmp_path):
+    """An item that expired out of the queue still produced an idea: analysed can never sit above relevant."""
+    since = _db(tmp_path)
+    _news("n1")
+    _news("n2", status="error")                    # triaged, analysed, then left behind as an error
+    _trade("T1", "n1", stage="advocate", score_total=62)
+    _trade("T2", "n2", stage="score", score_total=48)
+    stages = {s["key"]: s["n"] for s in views.funnel(since)}
+    assert stages["relevant"] == 2 and stages["analysed"] == 2
+    counts = [s["n"] for s in views.funnel(since)]
+    assert all(b <= a for a, b in zip(counts, counts[1:])), counts
