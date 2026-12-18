@@ -833,7 +833,7 @@ def _second_check(t: dict) -> str:
     return (m.group(1).strip() if m else "")[:220]
 
 
-def trail(t: dict, min_score: int | None = None) -> list[dict]:
+def trail(t: dict, min_score: int | None = None, cond=None) -> list[dict]:
     """The evidence chain for one idea: each step dated, tagged by who decided it, and marked done/stop/off."""
     stop = _STOP_AT.get(t.get("stage") or "") if not t.get("entry_filled_at") and \
         t.get("status") in ("rejected", "error", "superseded") else None
@@ -852,7 +852,9 @@ def trail(t: dict, min_score: int | None = None) -> list[dict]:
         f"“{t['quote'][:160]}”" if t.get("quote") else "The quote must appear word for word in the article.",
         _second_check(t) or "A second model is asked to argue against the trade.",
         (f"{t['size_pct']:.1f}% of the portfolio · stop ${t['stop_px']:.2f} · target ${t['target_px']:.2f}"
-         if t.get("size_pct") and t.get("stop_px") and t.get("target_px") else "Cash floor, 10% cap and daily limits checked by code."),
+         if t.get("size_pct") and t.get("stop_px") and t.get("target_px")
+         else (f"Cash floor, {cond.max_position_pct:g}% cap and daily limits checked by code." if cond
+               else "Cash floor, position cap and daily limits checked by code.")),
         (f"{t.get('qty')} shares at ${t['entry_fill_px']:.2f}" if filled and t.get("entry_fill_px") else "Limit order with stop and target attached."),
         (f"{(t.get('exit_reason') or '').replace('_', ' ')} at ${t['exit_fill_px']:.2f}" + (f" · {t['ret_pct']:+.2f}%" if t.get("ret_pct") is not None else "")
          if sold and t.get("exit_fill_px") else (f"Sell by {t['exit_deadline']}" if t.get("exit_deadline") else "Sold within three trading days.")),

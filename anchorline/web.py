@@ -247,7 +247,7 @@ def karthik(request: Request, w: str = "24h"):
     ctx["ledger"] = sorted(ctx["g"]["open"] + ctx["g"]["closed_all"], key=lambda t: t.get("entry_filled_at") or "", reverse=True)
     try:
         tt = views.pick_trail(ctx["g"])
-        ctx["trail_t"], ctx["trail"] = (tt, views.trail(tt, ctx["g"]["cond"].min_score)) if tt else (None, [])
+        ctx["trail_t"], ctx["trail"] = (tt, views.trail(tt, ctx["g"]["cond"].min_score, ctx["g"]["cond"])) if tt else (None, [])
     except Exception:
         ctx["trail_t"], ctx["trail"] = None, []
     try:

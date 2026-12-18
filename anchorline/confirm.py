@@ -112,6 +112,8 @@ def impact(old: Conditions, new: Conditions, applied: dict, book: dict, today: d
         if over:
             out.append("Over the new cap, so sold at the next check: "
                        + ", ".join(f"{p['ticker']} ({p['weight_pct']:.1f}%)" for p in over) + ".")
+        elif new.max_position_pct < old.max_position_pct and not pos:
+            out.append("No positions are held, so nothing is over the new cap.")
         elif new.max_position_pct < old.max_position_pct:
             out.append(f"Every current position is already within the new {new.max_position_pct:g}% cap.")
     if "max_hold_sessions" in applied and pos:
