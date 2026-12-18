@@ -1,8 +1,9 @@
 """Gemini wrapper: JSON-schema output only, retries, per-call cost logging, daily spend cap.
 
-Two keys: GEMINI_FREE_API_KEY (Google's free tier, tried first, logged at $0) and GEMINI_API_KEY (paid). When the
-free key is refused for a model (quota used up, or any other refusal), that model moves to the paid key until the
-quota resets: one minute for a per-minute limit, Pacific midnight for a per-day one. No free key: paid only, as before.
+Two keys: GEMINI_FREE_API_KEY (Google's free tier, tried first, logged at $0) and GEMINI_API_KEY (paid). Only a
+free-tier LIMIT (429 quota) moves a model to the paid key for a while: about a minute for a per-minute limit, until
+Pacific midnight for a per-day one. Any other refusal (503 overload, a blip) sends just that one call to the paid key;
+the next call tries the free key again. No free key: paid only, as before.
 The daily budget caps paid spend only, so free calls continue after it is reached.
 
 The model never gets tools that change state. Its only output is a validated Pydantic object.
@@ -68,9 +69,10 @@ def free_available(model: str) -> bool:
     return t is None or now_utc() >= t
 
 
-def _free_off(model: str, msg: str) -> str:
-    """Move a model to the paid key until the free quota can have reset. Shared through the database, so every
-    serverless instance stops trying the free key at once. Returns when it will be tried again (ISO, UTC)."""
+def _free_off(model: str, msg: str) -> str | None:
+    """After a free-tier quota error, move the model to the paid key until the quota can have reset. Shared through
+    the database, so every serverless instance follows it. Returns when the free key is tried again (ISO, UTC), or
+    None for any other error: then nothing is stored and only the failed call goes to the paid key."""
     from datetime import datetime, timedelta
     from zoneinfo import ZoneInfo
 
@@ -81,7 +83,7 @@ def _free_off(model: str, msg: str) -> str:
     elif "RESOURCE_EXHAUSTED" in msg or "429" in msg:
         until = now + timedelta(seconds=65)                    # a per-minute limit
     else:
-        until = now + timedelta(hours=1)                       # bad key, model not on the free tier, outage
+        return None                                            # not a limit: no lockout
     db.kv_set(_free_key(model), iso(until))
     return iso(until)
 
@@ -195,11 +197,12 @@ def call_json(purpose: str, kind: str, system: str, user: str, schema: type[T], 
     budget = s.fast_thinking_budget if kind == "fast" else s.strong_thinking_budget
     total_cost = 0.0
     attempt = 0
+    paid_this_call: set[str] = set()   # free key refused (not a limit) for this call only
     while attempt < max_attempts:
         model = next((m for m in chain if m not in _unavailable), None)
         if model is None:
             return None, total_cost
-        free = free_available(model)
+        free = model not in paid_this_call and free_available(model)
         if not free and spend_today() >= s.daily_llm_budget_usd:   # the cap is on paid spend only
             raise BudgetExceeded(f"daily LLM budget ${s.daily_llm_budget_usd} reached")
         label = f"{model} (free tier)" if free else model
@@ -219,7 +222,8 @@ def call_json(purpose: str, kind: str, system: str, user: str, schema: type[T], 
             _log(label, purpose, prompt_version, 0, 0, 0.0, ref, False, msg, time.time() - t0)
             thinking_sent = "thinking_config" in cfg
             if free and not (thinking_sent and ("thinking" in msg.lower() or "INVALID_ARGUMENT" in msg)):
-                _free_off(model, msg)  # free key refused: the same model on the paid key, at once
+                if _free_off(model, msg) is None:   # free key refused: the same model on the paid key, at once
+                    paid_this_call.add(model)
                 attempt -= 1
                 continue
             if "NOT_FOUND" in msg or "no longer available" in msg:
