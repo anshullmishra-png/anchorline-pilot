@@ -83,6 +83,20 @@ def test_per_day_limit_waits_for_pacific_midnight(keys):
     assert until.astimezone(__import__("zoneinfo").ZoneInfo("America/Los_Angeles")).strftime("%H:%M") == "00:01"
 
 
+@pytest.mark.parametrize("error", [
+    "503 UNAVAILABLE. This model is currently experiencing high demand.",
+    "500 INTERNAL", "400 API_KEY_INVALID"])
+def test_other_refusals_are_not_a_lockout(keys, error):
+    """Only a free-tier limit moves a model to the paid key for a while. An overload sends one call to paid."""
+    free, paid = keys(error)
+    out, cost = llm.call_json("t", "fast", "s", "u", Ping)
+    assert out.answer == "OK" and paid.seen == [MODEL]                     # this call: paid, not lost
+    assert db.kv_get(f"gemini_free_off_until:{MODEL}") is None           # no lockout stored
+    free.error = None
+    llm.call_json("t", "fast", "s", "u", Ping)
+    assert free.seen == [MODEL, MODEL] and paid.seen == [MODEL]            # next call: free again
+
+
 def test_free_key_used_again_once_the_quota_resets(keys):
     free, paid = keys()
     db.kv_set(f"gemini_free_off_until:{MODEL}", (now_utc() - timedelta(seconds=1)).isoformat())
