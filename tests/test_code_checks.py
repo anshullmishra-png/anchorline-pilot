@@ -1,6 +1,4 @@
 """Rules enforced by code from data (not by the AI), the independent second check, and cost per trade."""
-import pytest
-
 from anchorline import companyinfo, judge, llm
 from anchorline.conditions import Conditions, apply_diff, split_safer
 from anchorline.report import unit_costs
@@ -121,28 +119,23 @@ class _Resp:
         return self._b
 
 
-def _second_opinion_env(monkeypatch, mistral, openai):
+def _second_opinion_env(monkeypatch, mistral, groq):
     from anchorline import db
     from anchorline.settings import reload
     monkeypatch.setenv("MISTRAL_API_KEY", "m")
-    monkeypatch.setenv("OPENAI_API_KEY", "o")
-    monkeypatch.setenv("OPENAI_MODEL", "gpt-4.1-mini")
+    monkeypatch.setenv("GROQ_API_KEY", "g")
     reload()
     db.use_engine("sqlite:///:memory:")
     import httpx
 
     def post(url, **kw):
-        sent.append((url, kw.get("json") or {}))
-        return mistral if "mistral" in url else openai
-    sent = []
+        return mistral if "mistral" in url else groq
     monkeypatch.setattr(httpx, "post", post)
     monkeypatch.setattr(llm, "call_json", lambda *a, **k: ("GEMINI", 0.01))
-    return sent
 
 
-def _ok(text, tin=10, tout=0):
-    return _Resp(200, {"choices": [{"message": {"content": text}}],
-                       "usage": {"prompt_tokens": tin, "completion_tokens": tout}})
+def _ok(text):
+    return _Resp(200, {"choices": [{"message": {"content": text}}], "usage": {"prompt_tokens": 10}})
 
 
 VERDICT = '{"case_for": "a", "case_against": "b", "verdict": "proceed"}'
@@ -155,34 +148,14 @@ def test_second_check_uses_mistral_first(monkeypatch):
     assert independent and model.startswith("mistral/") and out.verdict == "proceed" and cost == 0
 
 
-def test_second_check_falls_back_to_openai_then_gemini(monkeypatch):
+def test_second_check_falls_back_to_groq_then_gemini(monkeypatch):
     from anchorline.prompts import AdvocateOut
-    _second_opinion_env(monkeypatch, _Resp(429, {"error": "rate"}), _ok(VERDICT))
+    _second_opinion_env(monkeypatch, _Resp(402, {"error": "no plan"}), _ok(VERDICT))
     out, cost, model, independent = llm.call_json_second_opinion("advocate", "s", "u", AdvocateOut)
-    assert model == "openai/gpt-4.1-mini" and independent and out.verdict == "proceed"
+    assert model.startswith("groq/") and independent and cost == 0
     _second_opinion_env(monkeypatch, _Resp(500, {}), _ok("not json"))
     out, cost, model, independent = llm.call_json_second_opinion("advocate", "s", "u", AdvocateOut)
     assert out == "GEMINI" and not independent and model.startswith("gemini/")
-
-
-
-def test_openai_is_costed_and_sent_without_temperature(monkeypatch):
-    """OpenAI is billed: its tokens are costed (Mistral's free tier is not) and newer models reject temperature."""
-    from anchorline.prompts import AdvocateOut
-    sent = _second_opinion_env(monkeypatch, _Resp(403, {}), _ok(VERDICT, tin=1_000_000, tout=1_000_000))
-    out, cost, model, _ = llm.call_json_second_opinion("advocate", "s", "u", AdvocateOut)
-    assert model.startswith("openai/") and cost == pytest.approx(0.40 + 1.60)
-    body = [b for u, b in sent if "openai.com" in u][0]
-    assert "temperature" not in body and body["model"] == "gpt-4.1-mini"
-    assert "temperature" in [b for u, b in sent if "mistral" in u][0]
-
-
-def test_openai_respects_the_daily_budget(monkeypatch):
-    from anchorline.prompts import AdvocateOut
-    _second_opinion_env(monkeypatch, _Resp(403, {}), _ok(VERDICT))
-    monkeypatch.setattr(llm, "spend_today", lambda: 999.0)
-    with pytest.raises(llm.BudgetExceeded):
-        llm.call_json_second_opinion("advocate", "s", "u", AdvocateOut)
 
 
 # ---- cost per trade

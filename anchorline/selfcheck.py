@@ -113,7 +113,7 @@ def run_checks(send_test: bool = False) -> dict:
     checks = [_run("Alpaca paper", alpaca), _run("Alpaca market data", data), _run("Alpaca news", news),
               _run("Gemini", gemini), _run("Gemini call + cost log", gemini_call),
               _run("Second opinion: Mistral", second_opinion("mistral")),
-              _run("Second opinion: OpenAI", second_opinion("openai")), _run("Database", database),
+              _run("Second opinion: Groq", second_opinion("groq")), _run("Database", database),
               _run("Email read (IMAP)", imap), _run("Email send (SMTP)", smtp), _run("SEC EDGAR", edgar)]
     other = {"report_to": s.report_to, "authorized_senders": s.authorized_senders,
              "pilot": f"{s.pilot_start}..{s.pilot_end}", "cron_secret": bool(s.cron_secret),
