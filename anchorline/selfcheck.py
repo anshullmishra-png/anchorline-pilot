@@ -85,6 +85,14 @@ def run_checks(send_test: bool = False) -> dict:
             return f"{getattr(s, model_attr)} replied '{out.answer}' (cost ${cost:.6f})"
         return check
 
+    def gemini_free():
+        if not s.gemini_free_api_key:
+            return "GEMINI_FREE_API_KEY not set: paid key only"
+        from .llm import free_available, free_client
+        out = free_client().models.generate_content(model=s.gemini_fast_model, contents="Reply with the word OK")
+        tried = {m: free_available(m) for m in (s.gemini_fast_model, s.gemini_strong_model)}
+        return f"free key replied '{(out.text or '').strip()}' on {s.gemini_fast_model}; in use now: {tried}"
+
     def database():
         from . import conditions, db
         v, _ = conditions.current()
@@ -112,6 +120,7 @@ def run_checks(send_test: bool = False) -> dict:
 
     checks = [_run("Alpaca paper", alpaca), _run("Alpaca market data", data), _run("Alpaca news", news),
               _run("Gemini", gemini), _run("Gemini call + cost log", gemini_call),
+              _run("Gemini free-tier key", gemini_free),
               _run("Second opinion: Mistral", second_opinion("mistral")),
               _run("Second opinion: Groq", second_opinion("groq")), _run("Database", database),
               _run("Email read (IMAP)", imap), _run("Email send (SMTP)", smtp), _run("SEC EDGAR", edgar)]

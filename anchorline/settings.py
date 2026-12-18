@@ -58,6 +58,7 @@ class Settings:
     history_feed: str
     # LLM
     gemini_api_key: str
+    gemini_free_api_key: str
     gemini_fast_model: str
     gemini_strong_model: str
     gemini_prices: dict
@@ -120,7 +121,8 @@ def settings() -> Settings:
         alpaca_data_url=_get("ALPACA_DATA_URL", "https://data.alpaca.markets"),
         live_feed=_get("ALPACA_LIVE_FEED", "iex"),
         history_feed=_get("ALPACA_HISTORY_FEED", "sip"),
-        gemini_api_key=_get("GEMINI_API_KEY"),
+        gemini_api_key=_get("GEMINI_API_KEY"),            # paid key
+        gemini_free_api_key=_get("GEMINI_FREE_API_KEY"),  # free-tier key, tried first
         gemini_fast_model=_get("GEMINI_FAST_MODEL", "gemini-3.5-flash-lite"),
         gemini_strong_model=_get("GEMINI_STRONG_MODEL", "gemini-3.6-flash"),
         gemini_prices=prices,
