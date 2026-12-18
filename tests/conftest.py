@@ -7,7 +7,7 @@ import os
 
 import pytest
 
-_PREFIXES = ("ALPACA_", "GEMINI_", "GMAIL_", "MISTRAL_", "GROQ_", "MAIL_", "SMTP_", "IMAP_", "PILOT_", "REPORT_",
+_PREFIXES = ("ALPACA_", "GEMINI_", "GMAIL_", "MISTRAL_", "OPENAI_", "MAIL_", "SMTP_", "IMAP_", "PILOT_", "REPORT_",
              "AUTHORIZED_", "DATABASE_", "POSTGRES_", "NEON_", "CRON_", "DASHBOARD_", "PUBLIC_", "SEC_", "DAILY_",
              "HOSTING_", "TICK_", "TRADING_", "USD_")
 
