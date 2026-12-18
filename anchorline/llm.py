@@ -1,5 +1,10 @@
 """Gemini wrapper: JSON-schema output only, retries, per-call cost logging, daily spend cap.
 
+Two keys: GEMINI_FREE_API_KEY (Google's free tier, tried first, logged at $0) and GEMINI_API_KEY (paid). When the
+free key is refused for a model (quota used up, or any other refusal), that model moves to the paid key until the
+quota resets: one minute for a per-minute limit, Pacific midnight for a per-day one. No free key: paid only, as before.
+The daily budget caps paid spend only, so free calls continue after it is reached.
+
 The model never gets tools that change state. Its only output is a validated Pydantic object.
 """
 from __future__ import annotations
@@ -16,7 +21,8 @@ from .settings import settings
 from .timeutil import et_day_start_utc_iso, iso, now_et, now_utc
 
 T = TypeVar("T", bound=BaseModel)
-_client = None
+_client = None        # paid key
+_free_client = None   # free-tier key
 _thinking_disabled: set[str] = set()
 _unavailable: set[str] = set()  # models that returned 404 (retired) in this process
 
@@ -35,6 +41,49 @@ def client():
             raise RuntimeError("GEMINI_API_KEY is missing")
         _client = genai.Client(api_key=key)
     return _client
+
+
+def free_client():
+    global _free_client
+    if _free_client is None:
+        from google import genai
+
+        _free_client = genai.Client(api_key=settings().gemini_free_api_key)
+    return _free_client
+
+
+def _free_key(model: str) -> str:
+    return f"gemini_free_off_until:{model}"
+
+
+def free_available(model: str) -> bool:
+    """A free key is set and has not been refused for this model since its quota last reset."""
+    if not settings().gemini_free_api_key:
+        return False
+    until = db.kv_get(_free_key(model))
+    if not until:
+        return True
+    from .timeutil import parse_iso
+    t = parse_iso(until)
+    return t is None or now_utc() >= t
+
+
+def _free_off(model: str, msg: str) -> str:
+    """Move a model to the paid key until the free quota can have reset. Shared through the database, so every
+    serverless instance stops trying the free key at once. Returns when it will be tried again (ISO, UTC)."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+
+    now = now_utc()
+    if "PerDay" in msg or "per day" in msg.lower():
+        pt = now.astimezone(ZoneInfo("America/Los_Angeles"))   # Google resets daily quotas at Pacific midnight
+        until = datetime(pt.year, pt.month, pt.day, tzinfo=pt.tzinfo) + timedelta(days=1, minutes=1)
+    elif "RESOURCE_EXHAUSTED" in msg or "429" in msg:
+        until = now + timedelta(seconds=65)                    # a per-minute limit
+    else:
+        until = now + timedelta(hours=1)                       # bad key, model not on the free tier, outage
+    db.kv_set(_free_key(model), iso(until))
+    return iso(until)
 
 
 def price(model: str, tokens_in: int, tokens_out: int) -> float:
@@ -140,8 +189,6 @@ def call_json(purpose: str, kind: str, system: str, user: str, schema: type[T], 
     from google.genai import types
 
     s = settings()
-    if spend_today() >= s.daily_llm_budget_usd:
-        raise BudgetExceeded(f"daily LLM budget ${s.daily_llm_budget_usd} reached")
     from .settings import FAST_FALLBACKS, STRONG_FALLBACKS
 
     chain = [s.gemini_fast_model] + FAST_FALLBACKS if kind == "fast" else [s.gemini_strong_model] + STRONG_FALLBACKS
@@ -152,6 +199,10 @@ def call_json(purpose: str, kind: str, system: str, user: str, schema: type[T], 
         model = next((m for m in chain if m not in _unavailable), None)
         if model is None:
             return None, total_cost
+        free = free_available(model)
+        if not free and spend_today() >= s.daily_llm_budget_usd:   # the cap is on paid spend only
+            raise BudgetExceeded(f"daily LLM budget ${s.daily_llm_budget_usd} reached")
+        label = f"{model} (free tier)" if free else model
         attempt += 1
         cfg = dict(system_instruction=system, response_mime_type="application/json",
                    response_schema=schema, temperature=0.2)
@@ -161,16 +212,20 @@ def call_json(purpose: str, kind: str, system: str, user: str, schema: type[T], 
             cfg["thinking_config"] = types.ThinkingConfig(thinking_budget=budget)
         t0 = time.time()
         try:
-            resp = client().models.generate_content(model=model, contents=user,
-                                                    config=types.GenerateContentConfig(**cfg))
+            resp = (free_client() if free else client()).models.generate_content(
+                model=model, contents=user, config=types.GenerateContentConfig(**cfg))
         except Exception as e:  # transport / API error
             msg = str(e)
-            _log(model, purpose, prompt_version, 0, 0, 0.0, ref, False, msg, time.time() - t0)
+            _log(label, purpose, prompt_version, 0, 0, 0.0, ref, False, msg, time.time() - t0)
+            thinking_sent = "thinking_config" in cfg
+            if free and not (thinking_sent and ("thinking" in msg.lower() or "INVALID_ARGUMENT" in msg)):
+                _free_off(model, msg)  # free key refused: the same model on the paid key, at once
+                attempt -= 1
+                continue
             if "NOT_FOUND" in msg or "no longer available" in msg:
                 _unavailable.add(model)  # retired model: move to the next in the chain, free retry
                 attempt -= 1
                 continue
-            thinking_sent = "thinking_config" in cfg
             if thinking_sent and ("thinking" in msg.lower() or "INVALID_ARGUMENT" in msg):
                 _thinking_disabled.add(model)  # model doesn't accept a thinking budget: retry without
                 attempt -= 1
@@ -181,12 +236,12 @@ def call_json(purpose: str, kind: str, system: str, user: str, schema: type[T], 
         um = resp.usage_metadata
         tin = (um.prompt_token_count or 0) if um else 0
         tout = ((um.candidates_token_count or 0) + (um.thoughts_token_count or 0)) if um else 0
-        cost = price(model, tin, tout)
+        cost = 0.0 if free else price(model, tin, tout)
         total_cost += cost
         try:
             parsed = resp.parsed if isinstance(resp.parsed, schema) else schema.model_validate_json(resp.text or "")
-            _log(model, purpose, prompt_version, tin, tout, cost, ref, True, None, time.time() - t0)
+            _log(label, purpose, prompt_version, tin, tout, cost, ref, True, None, time.time() - t0)
             return parsed, total_cost
         except Exception as e:
-            _log(model, purpose, prompt_version, tin, tout, cost, ref, False, f"parse: {e}", time.time() - t0)
+            _log(label, purpose, prompt_version, tin, tout, cost, ref, False, f"parse: {e}", time.time() - t0)
     return None, total_cost
