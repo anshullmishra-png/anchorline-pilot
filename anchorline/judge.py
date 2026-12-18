@@ -7,6 +7,7 @@ check and one thesis call. Nothing here places orders.
 from __future__ import annotations
 
 import json
+import re
 import time
 import uuid
 from datetime import timedelta
@@ -305,6 +306,60 @@ REPEAT_STORY_HOURS = 6
 REQUEUE_MAX_PER_TICK = 10   # a large bar drop must not re-run every rejection of the last MAX_AGE_HOURS at once
 
 
+# A score rejection states the threshold it failed in its own reason text, so a rejection recorded before the
+# columns existed can still say what it was measured against: "score 68 below minimum 70 (WULF is off this week's
+# watchlist, so it needs 70 instead of 65)" from before the half-size lane, and "score 54 below the floor 50 (usual
+# bar 70)" from after it.
+_REASON_BAR = re.compile(r"below (?:the )?minimum (\d+)")
+_REASON_FLOOR = re.compile(r"below the floor (\d+)")
+_REASON_USUAL_BAR = re.compile(r"usual bar (\d+)")
+
+
+def thresholds_from_reason(reason: str | None) -> tuple[int | None, int | None]:
+    """(the bar, the risk floor) a score rejection was judged against, read out of its own reason text.
+
+    Before the higher-risk lane there was no floor: the bar WAS the lowest score that could be bought, so the bar
+    is the floor as well. Since the lane, the reason carries both numbers.
+    """
+    if not reason:
+        return None, None
+    floor = _REASON_FLOOR.search(reason)
+    if floor:
+        usual = _REASON_USUAL_BAR.search(reason)
+        return (int(usual.group(1)) if usual else None), int(floor.group(1))
+    bar = _REASON_BAR.search(reason)
+    if bar:
+        return int(bar.group(1)), int(bar.group(1))
+    return None, None
+
+
+def backfill_reject_thresholds(stats: dict | None = None) -> int:
+    """Record the bar and floor on older score rejections, from their own reason text.
+
+    bar_at_reject and floor_at_reject arrived with the re-check and nothing was backfilled, so every score
+    rejection recorded before that carried NULL in both and the re-check skipped it: 61 of 89 fresh rejections on
+    17 Dec, including ideas the lane should now take at half size. A rejection that cannot say what it was
+    measured against can never be re-opened when a threshold becomes more permissive. This reads the numbers back
+    out of the reason text once per row; the re-check then judges those rows like any other.
+    """
+    T = db.trades.c
+    rows = db.rows(select(T.id, T.reject_reason).where(
+        T.status == "rejected", T.stage == "score", T.bar_at_reject.is_(None), T.reject_reason.is_not(None)))
+    n = 0
+    for t in rows:
+        bar, floor = thresholds_from_reason(t["reject_reason"])
+        if bar is None:  # a reason that does not state a threshold stays as it is: nothing to invent
+            continue
+        db.update_trade(t["id"], bar_at_reject=bar, floor_at_reject=floor)
+        n += 1
+    if n:
+        db.log_event("info", "recheck_backfill", f"recorded the bar and floor on {n} older score rejection(s) "
+                     "from their own reason text, so the re-check can judge them against today's thresholds")
+    if stats is not None:
+        stats["backfilled"] = n
+    return n
+
+
 def recheck_after_bar_change(stats: dict | None = None) -> int:
     """Re-queue fresh ideas that were rejected on score under a bar or a risk floor less permissive than today's.
 
@@ -312,10 +367,12 @@ def recheck_after_bar_change(stats: dict | None = None) -> int:
     worth paying when a threshold that rejected the idea has become more permissive since it was judged: every
     score rejection records the bar AND the risk floor it was judged against, and an idea is never re-queued twice
     for the same thresholds. The floor matters because the higher-risk lane can free an idea while the bar stands
-    still. Rejections recorded before the floor was stored carry no proof that it has moved, so only their bar can
-    re-open them. An idea is only re-queued if its recorded score would clear today's floor, otherwise the re-run
-    reaches the same verdict. The old rejection is kept and marked superseded so the audit trail shows both.
+    still. Rejections recorded before either number was stored are backfilled from their own reason text first, so
+    a pre-lane rejection can be freed by the lane. An idea is only re-queued if its recorded score would clear
+    today's floor, otherwise the re-run reaches the same verdict. The old rejection is kept and marked superseded
+    so the audit trail shows both.
     """
+    backfill_reject_thresholds(stats)   # a rejection that cannot say what it failed can never be re-opened
     _, cond = cmod.current()
     wl = weekly.watchlist_now()
     since = iso(now_utc() - timedelta(hours=MAX_AGE_HOURS))
