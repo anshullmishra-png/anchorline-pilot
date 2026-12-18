@@ -95,6 +95,7 @@ class Settings:
     pilot_start_equity: float
     tick_budget_seconds: float
     trading_enabled: bool
+    ai_off_hours: bool
     usd_inr: float | None
 
 
@@ -155,6 +156,7 @@ def settings() -> Settings:
         pilot_start_equity=float(_get("PILOT_START_EQUITY", "100000")),
         tick_budget_seconds=float(_get("TICK_BUDGET_SECONDS", "45")),
         trading_enabled=_get("TRADING_ENABLED", "true").lower() == "true",
+        ai_off_hours=_get("AI_OFF_HOURS", "false").lower() == "true",  # analyse news while the market is shut
         usd_inr=float(_get("USD_INR")) if _get("USD_INR") else None,
     )
 
