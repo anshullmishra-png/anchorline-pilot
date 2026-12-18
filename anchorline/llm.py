@@ -69,16 +69,18 @@ def _log(model, purpose, version, tin, tout, cost, ref, ok, error, latency):
         latency_s=latency))
 
 
-# ---------- independent second opinion: a different model family (free tiers), Gemini only as last resort ----------
+# ---------- independent second opinion: a different model family, Gemini only as last resort ----------
 
 PROVIDERS = {
     "mistral": ("https://api.mistral.ai/v1/chat/completions", "mistral_api_key", "mistral_model"),
-    "groq": ("https://api.groq.com/openai/v1/chat/completions", "groq_api_key", "groq_model"),
+    "openai": ("https://api.openai.com/v1/chat/completions", "openai_api_key", "openai_model"),
 }
+PAID_PROVIDERS = {"openai"}   # Mistral's free tier is logged at $0; OpenAI is billed, so it is costed and capped
 
 
 def _openai_compatible(provider: str, purpose: str, system: str, user: str, schema: type[T], ref: str | None,
-                       prompt_version: str, timeout: float = 25.0) -> T | None:
+                       prompt_version: str, timeout: float = 25.0) -> tuple[T | None, float]:
+    """One call to an OpenAI-style chat endpoint. Returns (parsed or None, cost_usd); None means try the next one."""
     import json
 
     import httpx
@@ -87,42 +89,54 @@ def _openai_compatible(provider: str, purpose: str, system: str, user: str, sche
     url, key_attr, model_attr = PROVIDERS[provider]
     key, model = getattr(s, key_attr), getattr(s, model_attr)
     if not key:
-        return None
+        return None, 0.0
+    paid = provider in PAID_PROVIDERS
+    if paid and spend_today() >= s.daily_llm_budget_usd:
+        raise BudgetExceeded(f"daily LLM budget ${s.daily_llm_budget_usd} reached")
     sys_prompt = (system + "\n\nReply with ONE JSON object only, matching this JSON schema:\n"
                   + json.dumps(schema.model_json_schema()))
+    body = {"model": model, "response_format": {"type": "json_object"},
+            "messages": [{"role": "system", "content": sys_prompt}, {"role": "user", "content": user}]}
+    if not paid:
+        body["temperature"] = 0.2  # newer OpenAI models accept only the default temperature
+    label = f"{provider}/{model}"
     t0 = time.time()
     try:
-        r = httpx.post(url, timeout=timeout, headers={"Authorization": f"Bearer {key}"}, json={
-            "model": model, "temperature": 0.2, "response_format": {"type": "json_object"},
-            "messages": [{"role": "system", "content": sys_prompt}, {"role": "user", "content": user}]})
+        r = httpx.post(url, timeout=timeout, headers={"Authorization": f"Bearer {key}"}, json=body)
         if r.status_code != 200:
-            _log(f"{provider}/{model}", purpose, prompt_version, 0, 0, 0.0, ref, False,
-                 f"HTTP {r.status_code}: {r.text[:300]}", time.time() - t0)
-            return None
+            _log(label, purpose, prompt_version, 0, 0, 0.0, ref, False, f"HTTP {r.status_code}: {r.text[:300]}",
+                 time.time() - t0)
+            return None, 0.0
         j = r.json()
         u = j.get("usage") or {}
+        tin, tout = int(u.get("prompt_tokens") or 0), int(u.get("completion_tokens") or 0)
+        cost = price(model, tin, tout) if paid else 0.0
         text = j["choices"][0]["message"]["content"] or ""
-        parsed = schema.model_validate_json(text)
-        # free tier: logged at $0 so the cost table stays honest
-        _log(f"{provider}/{model}", purpose, prompt_version, int(u.get("prompt_tokens") or 0),
-             int(u.get("completion_tokens") or 0), 0.0, ref, True, None, time.time() - t0)
-        return parsed
+        try:
+            parsed = schema.model_validate_json(text)
+        except Exception as e:
+            _log(label, purpose, prompt_version, tin, tout, cost, ref, False, f"parse: {e}"[:500], time.time() - t0)
+            return None, cost
+        _log(label, purpose, prompt_version, tin, tout, cost, ref, True, None, time.time() - t0)
+        return parsed, cost
     except Exception as e:
-        _log(f"{provider}/{model}", purpose, prompt_version, 0, 0, 0.0, ref, False, str(e)[:500], time.time() - t0)
-        return None
+        _log(label, purpose, prompt_version, 0, 0, 0.0, ref, False, str(e)[:500], time.time() - t0)
+        return None, 0.0
 
 
 def call_json_second_opinion(purpose: str, system: str, user: str, schema: type[T], *, ref: str | None = None,
                              prompt_version: str = "v1") -> tuple[T | None, float, str, bool]:
     """Ask a model from a DIFFERENT family than the one that proposed the trade.
-    Returns (parsed or None, cost_usd, model label, independent?). Order: Mistral, Groq, then Gemini (not independent)."""
+    Returns (parsed or None, cost_usd, model label, independent?). Order: Mistral, OpenAI, then Gemini (not independent)."""
     s = settings()
-    for provider in ("mistral", "groq"):
-        out = _openai_compatible(provider, purpose, system, user, schema, ref, prompt_version)
+    spent = 0.0
+    for provider in ("mistral", "openai"):
+        out, cost = _openai_compatible(provider, purpose, system, user, schema, ref, prompt_version)
+        spent += cost
         if out is not None:
-            return out, 0.0, f"{provider}/{getattr(s, PROVIDERS[provider][2])}", True
+            return out, spent, f"{provider}/{getattr(s, PROVIDERS[provider][2])}", True
     out, cost = call_json(purpose, "strong", system, user, schema, ref=ref, prompt_version=prompt_version)
-    return out, cost, f"gemini/{s.gemini_strong_model}", False
+    return out, spent + cost, f"gemini/{s.gemini_strong_model}", False
 
 
 def call_json(purpose: str, kind: str, system: str, user: str, schema: type[T], *, ref: str | None = None,

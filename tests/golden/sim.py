@@ -30,7 +30,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 D1 = date(2026, 12, 14)  # a Monday: "D1 10:00" is 10:00 US Eastern on Mon 14 Dec 2026, "D5" is Friday
-_ENV_PREFIXES = ("ALPACA_", "GEMINI_", "GMAIL_", "MISTRAL_", "GROQ_", "MAIL_", "SMTP_", "IMAP_", "PILOT_", "REPORT_",
+_ENV_PREFIXES = ("ALPACA_", "GEMINI_", "GMAIL_", "MISTRAL_", "OPENAI_", "MAIL_", "SMTP_", "IMAP_", "PILOT_", "REPORT_",
                  "AUTHORIZED_", "DATABASE_", "POSTGRES_", "NEON_", "CRON_", "DASHBOARD_", "PUBLIC_", "SEC_", "DAILY_",
                  "HOSTING_", "TICK_", "TRADING_", "USD_")
 

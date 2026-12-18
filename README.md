@@ -32,7 +32,7 @@ news             ┘                                                     │
 | Follow condition changes by email | `inbox.py`: sender authentication, model maps the email to a settings change, code validates it against the hard limits, saves a new version and sends a confirmation reply |
 | Learn which sources mislead | `learning.py`: bounded Beta trust per source, updated from return against SPY, which scales position size |
 | One theme and watchlist per week | `weekly.py`: the model picks one theme and up to 10 tickers once per ISO week. `judge.py` asks a higher score (+10) of any ticker off the list, or of every ticker before a theme exists. |
-| Every trade survives a second check | `judge.py` + `llm.call_json_second_opinion`: a model from a different family (Mistral, then Groq) argues against the trade; Gemini only as a labelled last resort. It proceeds only on a clear `proceed` verdict, and both cases are stored in the reason. |
+| Every trade survives a second check | `judge.py` + `llm.call_json_second_opinion`: a model from a different family (Mistral, then OpenAI) argues against the trade; Gemini only as a labelled last resort. It proceeds only on a clear `proceed` verdict, and both cases are stored in the reason. |
 | Sector, company size, funds, sources | `companyinfo.py` + `judge.company_checks`: code checks the official SEC industry code, SEC shares outstanding x live price, SEC fund status and the allowed source list. Free-text rules from email are AI judgement only, and the confirmation reply says so. |
 | Weekly source scorecard | `weekly.scorecard_lines()`: source trust and this week's wins and losses, in the Friday and final reports |
 
@@ -62,7 +62,7 @@ docs/build_plan.md      decision analysis, rubric and plan
 ## Setup (about 45 minutes)
 
 1. **Alpaca:** at alpaca.markets, open **two paper accounts**, one for the shakedown and one for the pilot (or reset one before the 14th). Copy each account's API key ID and secret. Never use a live account.
-2. **Gemini:** create a key at aistudio.google.com. **Second-check AI (recommended):** a free Mistral key (console.mistral.ai, Experiment plan) and a free Groq key (console.groq.com) as backup, so the AI that argues against each trade is not the one that proposed it. Without them Gemini does the second check and every reason says so.
+2. **Gemini:** create a key at aistudio.google.com. **Second-check AI (recommended):** a free Mistral key (console.mistral.ai, Experiment plan) and an OpenAI key (platform.openai.com, paid and costed against the daily AI budget) as backup, so the AI that argues against each trade is not the one that proposed it. Without them Gemini does the second check and every reason says so.
 3. **Gmail:** either (a) a new account with 2-Step Verification and an app password from myaccount.google.com/apppasswords (`MAIL_APP_PASSWORD`), or (b) any Gmail, including a personal one, with OAuth: follow the steps at the top of `scripts/gmail_oauth.py` and set the three `GMAIL_OAUTH_*` variables. In Testing mode Google expires the OAuth token after 7 days, so create it on or after 12 Dec. Either way the system only ever reads mail **from the addresses in `AUTHORIZED_SENDERS`**: nothing else in the mailbox is fetched, stored, shown on the dashboard or replied to.
 4. **Database:** in Vercel, go to Storage, then Marketplace, then **Neon Postgres** (free) and copy the `DATABASE_URL`.
 5. **Local check:** copy `.env.example` to `.env` and fill it in, then run:

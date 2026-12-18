@@ -64,6 +64,27 @@ def run_checks(send_test: bool = False) -> dict:
                                f"{(last and last['error'] or '')[:900]}")
         return f"fast model replied '{out.answer}' (cost ${cost:.6f}, logged)"
 
+    def second_opinion(provider):
+        def check():
+            from pydantic import BaseModel
+            from sqlalchemy import select
+            from . import db, llm
+
+            class Ping(BaseModel):
+                answer: str
+            key_attr, model_attr = llm.PROVIDERS[provider][1:]
+            if not getattr(s, key_attr):
+                raise RuntimeError(f"{key_attr.upper()} is not set")
+            out, cost = llm._openai_compatible(provider, "setup_check", "Reply with JSON.",
+                                               'Return {"answer": "OK"}.', Ping, None, "v1")
+            if out is None:
+                last = db.one(select(db.llm_calls.c.error).where(db.llm_calls.c.purpose == "setup_check")
+                              .where(db.llm_calls.c.model.like(f"{provider}/%"))
+                              .order_by(db.llm_calls.c.id.desc()).limit(1))
+                raise RuntimeError(f"{getattr(s, model_attr)}: {(last and last['error'] or '')[:400]}")
+            return f"{getattr(s, model_attr)} replied '{out.answer}' (cost ${cost:.6f})"
+        return check
+
     def database():
         from . import conditions, db
         v, _ = conditions.current()
@@ -90,7 +111,9 @@ def run_checks(send_test: bool = False) -> dict:
         return f"{len(cik_ticker_map())} SEC tickers mapped"
 
     checks = [_run("Alpaca paper", alpaca), _run("Alpaca market data", data), _run("Alpaca news", news),
-              _run("Gemini", gemini), _run("Gemini call + cost log", gemini_call), _run("Database", database),
+              _run("Gemini", gemini), _run("Gemini call + cost log", gemini_call),
+              _run("Second opinion: Mistral", second_opinion("mistral")),
+              _run("Second opinion: OpenAI", second_opinion("openai")), _run("Database", database),
               _run("Email read (IMAP)", imap), _run("Email send (SMTP)", smtp), _run("SEC EDGAR", edgar)]
     other = {"report_to": s.report_to, "authorized_senders": s.authorized_senders,
              "pilot": f"{s.pilot_start}..{s.pilot_end}", "cron_secret": bool(s.cron_secret),

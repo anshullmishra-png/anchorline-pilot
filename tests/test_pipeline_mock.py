@@ -286,7 +286,7 @@ def test_proposal_carries_theme_and_advocate_case(env):
     assert t["status"] == "proposed"
     assert "Weekly theme: Guidance raises in aerospace (on the watchlist; bar 65)" in t["reason_text"]
     assert "Second check (an AI asked to argue against the trade, by gemini/" in t["reason_text"]
-    assert "SAME model family" in t["reason_text"]  # no Mistral/Groq key in tests: labelled honestly and "Verdict: proceed" in t["reason_text"]
+    assert "SAME model family" in t["reason_text"]  # no Mistral/OpenAI key in tests: labelled honestly and "Verdict: proceed" in t["reason_text"]
 
 
 def test_watchlist_cleaning_and_week_key():
