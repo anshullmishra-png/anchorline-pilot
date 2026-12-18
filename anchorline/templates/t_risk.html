@@ -81,7 +81,7 @@
 {% block scripts %}
 <script>
 (function(){
-  var T=window.SIM_T||[],C=window.SIM_C||[],start={{ p.start_equity }},live={score:{{ c.min_score }},cash:{{ c.min_cash_pct }},size:{{ c.size_multiplier }},day:{{ c.daily_loss_halt_pct }},tot:{{ c.total_loss_flatten_pct }}};
+  var T=window.SIM_T||[],C=window.SIM_C||[],start={{ p.start_equity }},live={score:{{ c.min_score }},cash:{{ c.min_cash_pct }},size:{{ c.size_multiplier }},day:{{ c.daily_loss_halt_pct }},tot:{{ c.total_loss_flatten_pct }},entry:{{ c.max_entry_pct }}};
   var snaps={{ g.curve|tojson_safe }};
   function $(i){return document.getElementById(i);}
   function money(v){return (v>=0?'+$':'−$')+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
@@ -99,7 +99,7 @@
     o+=card('Ideas clearing the score bar',pass+' of '+scored.length+' scored',sc===live.score?'live setting':(sc>live.score?'stricter than live ('+live.score+')':'looser than live ('+live.score+')'));
     o+=card('Executed trades excluded',dropped+' of '+ex.length,dropped?'these fills scored below '+sc:'every actual fill would still qualify',dropped?'warnc':'');
     o+=card('Realised P&L under scenario',money(realSim),'live: '+money(realLive)+(sz!==live.size?' · size × '+(sz/live.size).toFixed(2):''),realSim>=0?'pos':'neg');
-    o+=card('Deployable capital','up to '+(100-ca)+'%','cash floor '+ca+'% (live '+live.cash+'%) · max '+Math.floor((100-ca)/8)+' full-size 8% positions');
+    o+=card('Deployable capital','up to '+(100-ca)+'%','cash floor '+ca+'% (live '+live.cash+'%) · max '+Math.floor((100-ca)/live.entry)+' full-size '+(+live.entry)+'% positions');
     o+=card('Kill switches on history',(dayHit||totHit)?'would have fired':'would not fire',(C.length?('worst day '+(worstDay==null?'—':worstDay.toFixed(2)+'%')+' · max drawdown '+mdd.toFixed(2)+'%'):'no daily closes recorded yet')+(dayHit?' · daily halt on '+dayHit:'')+(totHit?' · flatten on '+totHit:''),(dayHit||totHit)?'neg':'pos');
     $('sim-out').innerHTML=o;
   }
