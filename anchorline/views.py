@@ -162,7 +162,6 @@ def funnel(since: str) -> list[dict]:
         news[r["status"]] = r["n"]
     collected = sum(news.values())
     screened = collected - news["pending_triage"] - news["needs_content"]
-    relevant = news["candidate"] + news["claimed"] + news["analysed"]
     # Count ideas, not rows: one per news item, at the furthest stage it reached. A market pre-check that runs
     # before triage writes a rejection for an item that never became a candidate, and a tick that screened the
     # same item twice wrote two rows for one idea; neither is an extra opportunity, and counting them made
@@ -177,6 +176,12 @@ def funnel(since: str) -> list[dict]:
         if t["news_triage_json"] is None:  # rejected by a pre-check before triage looked at it: never relevant
             continue
         best[t["news_id"]] = max(best.get(t["news_id"], 0), reached(t))
+    # Relevant events are the items triage kept, plus any item that has since moved on from that status (expired
+    # out of the queue, or left behind as an error) but still produced an idea. Without the second part an idea
+    # could be counted below while the item it came from was no longer counted above.
+    relevant_ids = {r["id"] for r in db.rows(select(N.c.id).where(N.c.fetched_at >= since)
+                                             .where(N.c.status.in_(("candidate", "claimed", "analysed"))))}
+    relevant = len(relevant_ids | set(best))
     counts = [collected, screened, relevant] + [sum(1 for v in best.values() if v >= i) for i in range(3, 9)]
     out = []
     for i, (key, label, hint) in enumerate(FUNNEL):
