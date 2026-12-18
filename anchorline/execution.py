@@ -5,7 +5,7 @@ Asymmetry rule: entries fail CLOSED (any doubt -> no trade); exits fail OPEN (ke
 from __future__ import annotations
 
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from sqlalchemy import select
 
@@ -18,6 +18,7 @@ from .timeutil import ET, at_et, et_day_start_utc_iso, iso, now_et, now_utc, nth
 
 ENTRY_TTL_MIN = 20          # cancel an unfilled entry after this long (no chasing)
 PROPOSAL_TTL_HOURS = 20     # a proposal not executed by then expires
+MARKET_CLOSE_ET = "16:00"   # regular session close (ET): after it a proposal's first session is the next one
 ACTIVE = ("submitting", "submitted", "open", "exiting")
 
 
@@ -88,6 +89,20 @@ def pilot_active(d: date) -> bool:
     return s.pilot_start <= d <= s.pilot_end
 
 
+def _first_session_since(alp: Alpaca, born: datetime) -> date | None:
+    """The first trading session the market had, or still has, after a proposal was born.
+
+    A proposal born while the market is open has that session to be looked at; one born after the close, or
+    over a weekend, has the next one. The 20h TTL runs on wall time but is only swept at the open, so without
+    this a Friday-evening proposal is 65 hours old by Monday's open and used to be expired there, before the
+    entry loop ever looked at it. The TTL itself is unchanged: from the session after its first, it applies.
+    """
+    for d in sorted(sessions_around(alp, born.date())):
+        if born < at_et(d, MARKET_CLOSE_ET):
+            return d
+    return None
+
+
 # ---------------- entries ----------------
 
 def enter_pending(alp: Alpaca) -> dict:
@@ -98,6 +113,10 @@ def enter_pending(alp: Alpaca) -> dict:
         return stats
     cutoff = iso(now_utc() - timedelta(hours=PROPOSAL_TTL_HOURS))
     for p in db.rows(select(db.trades).where(db.trades.c.status == "proposed").where(db.trades.c.created_at < cutoff)):
+        born = parse_iso(p["created_at"])
+        first = _first_session_since(alp, born) if born is not None else None
+        if first is not None and now.date() <= first:
+            continue  # over the wall-clock TTL, but it has had no session to be looked at yet: give it that one
         db.update_trade(p["id"], status="expired", reject_reason="proposal not executed within 20h")
         stats["expired"] += 1
     proposals = db.rows(select(db.trades).where(db.trades.c.status == "proposed")

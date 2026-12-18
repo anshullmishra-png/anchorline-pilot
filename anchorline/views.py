@@ -149,7 +149,7 @@ def decision(t: dict) -> tuple[str, str]:
     if st == "unfilled":  # the risk engine approved it and the order went out: it just never filled
         return "Approved (not filled)", "ok"
     if st == "proposed":
-        return "Pending risk check", "pend"
+        return "Waiting for the entry window", "pend"
     if st == "superseded":
         return "Re-checked", "pend"
     return "Rejected", "rej"
