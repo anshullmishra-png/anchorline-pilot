@@ -40,12 +40,6 @@ DEFAULT_GEMINI_PRICES = {
     "gemini-3.5-flash": [1.50, 9.00],
     "gemini-2.5-flash": [0.30, 2.50],
     "gemini-2.5-pro": [1.25, 10.00],
-    # OpenAI, the paid second opinion (openai.com/api/pricing). Unknown models fall to UNKNOWN_MODEL_PRICE.
-    "gpt-4.1-mini": [0.40, 1.60],
-    "gpt-4.1-nano": [0.10, 0.40],
-    "gpt-4o-mini": [0.15, 0.60],
-    "gpt-5-mini": [0.25, 2.00],
-    "gpt-5-nano": [0.05, 0.40],
 }
 UNKNOWN_MODEL_PRICE = [2.00, 12.00]
 # If a configured model is retired (404), the call moves down this list.
@@ -79,8 +73,8 @@ class Settings:
     gmail_client_id: str
     mistral_api_key: str
     mistral_model: str
-    openai_api_key: str
-    openai_model: str
+    groq_api_key: str
+    groq_model: str
     gmail_client_secret: str
     gmail_refresh_token: str
     imap_host: str
@@ -141,8 +135,8 @@ def settings() -> Settings:
         gmail_client_id=_get("GMAIL_OAUTH_CLIENT_ID"),
         mistral_api_key=_get("MISTRAL_API_KEY"),
         mistral_model=_get("MISTRAL_MODEL", "mistral-small-latest"),  # large is not on the free tier
-        openai_api_key=_get("OPENAI_API_KEY"),
-        openai_model=_get("OPENAI_MODEL", "gpt-4.1-mini"),
+        groq_api_key=_get("GROQ_API_KEY"),
+        groq_model=_get("GROQ_MODEL", "openai/gpt-oss-120b"),
         gmail_client_secret=_get("GMAIL_OAUTH_CLIENT_SECRET"),
         gmail_refresh_token=_get("GMAIL_OAUTH_REFRESH_TOKEN"),
         imap_host=_get("IMAP_HOST", "imap.gmail.com"),

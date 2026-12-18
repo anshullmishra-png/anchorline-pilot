@@ -73,9 +73,9 @@ def _log(model, purpose, version, tin, tout, cost, ref, ok, error, latency):
 
 PROVIDERS = {
     "mistral": ("https://api.mistral.ai/v1/chat/completions", "mistral_api_key", "mistral_model"),
-    "openai": ("https://api.openai.com/v1/chat/completions", "openai_api_key", "openai_model"),
+    "groq": ("https://api.groq.com/openai/v1/chat/completions", "groq_api_key", "groq_model"),
 }
-PAID_PROVIDERS = {"openai"}   # Mistral's free tier is logged at $0; OpenAI is billed, so it is costed and capped
+# Both are free tiers, logged at $0 so the cost table stays honest. No paid provider: the owner's choice.
 
 
 def _openai_compatible(provider: str, purpose: str, system: str, user: str, schema: type[T], ref: str | None,
@@ -90,15 +90,10 @@ def _openai_compatible(provider: str, purpose: str, system: str, user: str, sche
     key, model = getattr(s, key_attr), getattr(s, model_attr)
     if not key:
         return None, 0.0
-    paid = provider in PAID_PROVIDERS
-    if paid and spend_today() >= s.daily_llm_budget_usd:
-        raise BudgetExceeded(f"daily LLM budget ${s.daily_llm_budget_usd} reached")
     sys_prompt = (system + "\n\nReply with ONE JSON object only, matching this JSON schema:\n"
                   + json.dumps(schema.model_json_schema()))
-    body = {"model": model, "response_format": {"type": "json_object"},
+    body = {"model": model, "temperature": 0.2, "response_format": {"type": "json_object"},
             "messages": [{"role": "system", "content": sys_prompt}, {"role": "user", "content": user}]}
-    if not paid:
-        body["temperature"] = 0.2  # newer OpenAI models accept only the default temperature
     label = f"{provider}/{model}"
     t0 = time.time()
     try:
@@ -110,7 +105,7 @@ def _openai_compatible(provider: str, purpose: str, system: str, user: str, sche
         j = r.json()
         u = j.get("usage") or {}
         tin, tout = int(u.get("prompt_tokens") or 0), int(u.get("completion_tokens") or 0)
-        cost = price(model, tin, tout) if paid else 0.0
+        cost = 0.0  # free tier
         text = j["choices"][0]["message"]["content"] or ""
         try:
             parsed = schema.model_validate_json(text)
@@ -127,10 +122,10 @@ def _openai_compatible(provider: str, purpose: str, system: str, user: str, sche
 def call_json_second_opinion(purpose: str, system: str, user: str, schema: type[T], *, ref: str | None = None,
                              prompt_version: str = "v1") -> tuple[T | None, float, str, bool]:
     """Ask a model from a DIFFERENT family than the one that proposed the trade.
-    Returns (parsed or None, cost_usd, model label, independent?). Order: Mistral, OpenAI, then Gemini (not independent)."""
+    Returns (parsed or None, cost_usd, model label, independent?). Order: Mistral, Groq, then Gemini (not independent)."""
     s = settings()
     spent = 0.0
-    for provider in ("mistral", "openai"):
+    for provider in ("mistral", "groq"):
         out, cost = _openai_compatible(provider, purpose, system, user, schema, ref, prompt_version)
         spent += cost
         if out is not None:
