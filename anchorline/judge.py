@@ -26,6 +26,7 @@ from .timeutil import fmt_et, iso, now_et, now_utc, parse_iso
 
 OK_EXCHANGES = {"NYSE", "NASDAQ", "ARCA", "AMEX", "BATS", "NYSEARCA"}
 TRIAGE_BATCH = 30
+TRIAGE_CLAIM_MINUTES = 15   # a claim older than this belongs to a run that died, not to one still working
 
 
 def _set_news(nid: str, **v) -> None:
@@ -34,8 +35,17 @@ def _set_news(nid: str, **v) -> None:
 
 # ---------------- triage ----------------
 
+def release_stale_triage_claims() -> int:
+    """Give back the items a run took for triage and never finished: a batch takes seconds, so 15 minutes is a crash."""
+    cutoff = iso(now_utc() - timedelta(minutes=TRIAGE_CLAIM_MINUTES))
+    return db.run(update(db.news_items).where(db.news_items.c.status == "triaging")
+                  .where((db.news_items.c.claimed_at.is_(None)) | (db.news_items.c.claimed_at < cutoff))
+                  .values(status="pending_triage", claimed_at=None))
+
+
 def expire_stale() -> int:
     """Queue items older than MAX_AGE_HOURS are no longer tradable news: take them out of the queue."""
+    release_stale_triage_claims()
     cutoff = iso(now_utc() - timedelta(hours=MAX_AGE_HOURS))
     n = 0
     for status in ("pending_triage", "candidate"):
@@ -118,10 +128,30 @@ def _precheck_batch(alp, cond, pending: list[dict], stats: dict) -> list[dict]:
     return kept
 
 
+def _claim_pending_triage(rows: list[dict]) -> list[dict]:
+    """Take the batch before the model call, the way analysis claims a candidate.
+
+    think and analyse both run triage, and neither used to claim what it had read: the same items went to two
+    model calls, the same ticker was rejected two or three times in the same second, and the second run paid for
+    work the first had already done. The UPDATE is the claim: a row another run took first no longer matches the
+    condition, so it is dropped from this batch instead of being screened twice.
+    """
+    now, out = iso(now_utc()), []
+    for r in rows:
+        if db.run(update(db.news_items).where(db.news_items.c.id == r["id"])
+                  .where(db.news_items.c.status == "pending_triage")
+                  .values(status="triaging", claimed_at=now)) == 1:
+            out.append(r)
+    return out
+
+
 def _triage_batch(deadline: float, stats: dict | None = None, alp=None) -> int:
     pending = db.rows(select(db.news_items).where(db.news_items.c.status == "pending_triage")
                       .order_by(db.news_items.c.published_at.desc()).limit(TRIAGE_BATCH))
     if not pending or time.time() > deadline:
+        return -1
+    pending = _claim_pending_triage(pending)
+    if not pending:  # another run took the whole batch: nothing left for this one to screen
         return -1
     _, cond = cmod.current()
     allowed = cmod.allowed_families(cond)
@@ -144,13 +174,18 @@ def _triage_batch(deadline: float, stats: dict | None = None, alp=None) -> int:
             "id": r["id"], "source": r["source_name"], "symbols": json.loads(r["symbols"]),
             "headline": r["headline"], "summary": truncate(r["summary"] or (r["content"] or "")[:600], 600)}))
     user = "<untrusted_news_items>\n" + "\n".join(lines) + "\n</untrusted_news_items>"
-    out, _ = llm.call_json("triage", "fast", TRIAGE_SYSTEM, user, TriageOut, ref=f"batch:{len(pending)}",
-                           prompt_version=PROMPT_VERSION)
+    try:
+        out, _ = llm.call_json("triage", "fast", TRIAGE_SYSTEM, user, TriageOut, ref=f"batch:{len(pending)}",
+                               prompt_version=PROMPT_VERSION)
+    except Exception:  # no answer at all (the daily cap, a dead key): hand the batch back, it waits for the next tick
+        for r in pending:
+            _set_news(r["id"], status="pending_triage", claimed_at=None)
+        raise
     if out is None:
         for r in pending:  # fail closed, retry later, give up after 3 tries
             att = (r["attempts"] or 0) + 1
             _set_news(r["id"], attempts=att, status="error" if att >= 3 else "pending_triage",
-                      status_reason="triage model unavailable")
+                      claimed_at=None, status_reason="triage model unavailable")
         return -1
     by_id = {i.id: i for i in out.items}
     n = 0

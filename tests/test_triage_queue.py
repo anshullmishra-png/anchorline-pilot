@@ -2,6 +2,8 @@ import threading
 import time
 from datetime import timedelta
 
+from sqlalchemy import update
+
 from anchorline import db, judge
 from anchorline.prompts import TriageOut
 from anchorline.settings import reload
@@ -140,3 +142,45 @@ def test_disallowed_sources_are_skipped_before_any_ai_call(monkeypatch):
     import time
     assert judge._triage_batch(time.time() + 60) == 0
     assert db.one(db.news_items.select())["status"] == "prefiltered_out"
+
+
+# ---- one batch, one run: triage claims what it read before it pays for the model call ----
+
+def test_a_batch_is_claimed_before_the_model_call(monkeypatch, tmp_path):
+    """think and analyse both triage. The second run used to read the same batch and pay for it again."""
+    reload()
+    db.use_engine(f"sqlite:///{tmp_path/'claim.db'}")
+    for i in range(3):
+        _item(i, 1)
+    calls = []
+
+    def fake_call(purpose, kind, system, user, schema, **k):
+        calls.append(user)
+        if len(calls) == 1:  # a second tick reads the queue while the first is inside its model call
+            assert judge._triage_batch(time.time() + 60) == -1
+        return TriageOut(items=[]), 0.0
+    monkeypatch.setattr(judge.llm, "call_json", fake_call)
+    judge.triage_pending(time.time() + 120, max_batches=1)
+
+    assert len(calls) == 1
+    assert {r["status"] for r in db.rows(db.news_items.select())} == {"triaged_out"}
+
+
+def test_a_claim_left_by_a_dead_run_is_given_back(monkeypatch, tmp_path):
+    reload()
+    db.use_engine(f"sqlite:///{tmp_path/'stale.db'}")
+    _item(0, 1)
+    db.run(update(db.news_items).values(status="triaging",
+                                        claimed_at=iso(now_utc() - timedelta(minutes=judge.TRIAGE_CLAIM_MINUTES + 1))))
+    assert judge.release_stale_triage_claims() == 1
+    row = db.one(db.news_items.select())
+    assert row["status"] == "pending_triage" and row["claimed_at"] is None
+
+
+def test_a_claim_still_being_worked_on_is_left_alone(tmp_path):
+    reload()
+    db.use_engine(f"sqlite:///{tmp_path/'live.db'}")
+    _item(0, 1)
+    db.run(update(db.news_items).values(status="triaging", claimed_at=iso(now_utc())))
+    assert judge.release_stale_triage_claims() == 0
+    assert db.one(db.news_items.select())["status"] == "triaging"

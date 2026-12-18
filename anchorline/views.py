@@ -135,9 +135,9 @@ def reached(t: dict) -> int:
         return 4
     if stage == "score":
         return 5
-    if status == "proposed" or stage == "risk":
-        return 6
-    return 7  # approved: submitting/submitted/unfilled/broker-refused
+    if stage in ("advocate", "risk") or status in ("proposed", "expired"):
+        return 6  # cleared the score bar: the second AI, the risk engine or the entry window stopped it
+    return 7  # approved: an order was actually sent (submitting/submitted/unfilled/broker-refused)
 
 
 def decision(t: dict) -> tuple[str, str]:
@@ -146,6 +146,8 @@ def decision(t: dict) -> tuple[str, str]:
         return "Executed", "exec"
     if st in ("submitting", "submitted"):
         return "Approved", "ok"
+    if st == "unfilled":  # the risk engine approved it and the order went out: it just never filled
+        return "Approved (not filled)", "ok"
     if st == "proposed":
         return "Pending risk check", "pend"
     if st == "superseded":
@@ -161,8 +163,21 @@ def funnel(since: str) -> list[dict]:
     collected = sum(news.values())
     screened = collected - news["pending_triage"] - news["needs_content"]
     relevant = news["candidate"] + news["claimed"] + news["analysed"]
-    trades = db.rows(select(db.trades).where(db.trades.c.created_at >= since))
-    counts = [collected, screened, relevant] + [sum(1 for t in trades if reached(t) >= i) for i in range(3, 9)]
+    # Count ideas, not rows: one per news item, at the furthest stage it reached. A market pre-check that runs
+    # before triage writes a rejection for an item that never became a candidate, and a tick that screened the
+    # same item twice wrote two rows for one idea; neither is an extra opportunity, and counting them made
+    # "Opportunities analysed" exceed "Relevant events".
+    T, N = db.trades, db.news_items
+    rows = db.rows(select(T.c.news_id, T.c.stage, T.c.status, T.c.entry_filled_at,
+                          N.c.triage_json.label("news_triage_json"))
+                   .select_from(T.join(N, N.c.id == T.c.news_id))
+                   .where(T.c.created_at >= since))
+    best: dict[str, int] = {}
+    for t in rows:
+        if t["news_triage_json"] is None:  # rejected by a pre-check before triage looked at it: never relevant
+            continue
+        best[t["news_id"]] = max(best.get(t["news_id"], 0), reached(t))
+    counts = [collected, screened, relevant] + [sum(1 for v in best.values() if v >= i) for i in range(3, 9)]
     out = []
     for i, (key, label, hint) in enumerate(FUNNEL):
         prev = counts[i - 1] if i else None

@@ -53,6 +53,7 @@ news_items = Table(
     Column("event_type", String(40)),
     Column("triage_json", Text),
     Column("attempts", Integer, default=0),
+    Column("claimed_at", String(25)),      # when a run took this item for triage, so two runs never screen it twice
 )
 
 trades = Table(
@@ -213,7 +214,8 @@ _engine: Engine | None = None
 
 # create_all() only creates missing tables, never missing columns, so a column added after the first deploy would
 # be absent from the live database and every insert naming it would fail. Add those on the way in.
-_LATE_COLUMNS = {"trades": {"bar_at_reject": "INTEGER", "floor_at_reject": "INTEGER"}}
+_LATE_COLUMNS = {"trades": {"bar_at_reject": "INTEGER", "floor_at_reject": "INTEGER"},
+                 "news_items": {"claimed_at": "VARCHAR(25)"}}
 
 
 def _add_late_columns(eng: Engine) -> None:
