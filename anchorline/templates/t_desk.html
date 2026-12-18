@@ -47,7 +47,7 @@
   <div class="filters" data-for="ideas">
     <input data-f="q" placeholder="Search ticker, headline, reason…" style="width:260px">
     <select data-f="dec"><option value="">All decisions</option><option value="executed">Executed</option><option value="approved">Approved</option><option value="pending">Pending risk check</option><option value="rejected">Rejected</option></select>
-    <select data-f="stage"><option value="">Any stage</option>{% for s in ['precheck','verify','score','risk','broker'] %}<option>{{ s }}</option>{% endfor %}</select>
+    <select data-f="stage"><option value="">Any stage</option>{% for s in ['precheck','verify','score','advocate','risk','broker'] %}<option>{{ s }}</option>{% endfor %}</select>
     <select data-f="ev"><option value="">Any event type</option>{% for e in ideas|map(attribute='event_type')|select|unique|sort %}<option>{{ e }}</option>{% endfor %}</select>
     <input data-f="score_min" type="number" min="0" max="100" placeholder="Min score" style="width:96px">
     <input data-f="reached_min" type="hidden" id="reached_min">
